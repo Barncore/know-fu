@@ -27,6 +27,8 @@ On Windows, the `pdftotext` that Git for Windows puts on PATH is Xpdf's and won'
 
 Ask the owner. The library is a folder of Markdown files plus each source's original file, so it grows with what is ingested: a 360-page PDF adds about 5 MB. Put it somewhere that gets backed up and isn't inside this repository. A session opened in that folder is the home session, the only one that ingests.
 
+Ask about the folder's name too, and suggest one the owner will recognize, like `Know Fu brain`. Coding agents list each project under its folder's name, and that label usually can't be changed in the app, so a folder named `library` shows up as just "library". Renaming it later works (see [Moving or backing up a library](#moving-or-backing-up-a-library)), but chats already started there stay under the old name.
+
 ## 2. Create it
 
 ```sh
@@ -122,7 +124,7 @@ With yt-dlp installed, `kf_source` takes a video link in place of a file. `actio
 
 ## Moving or backing up a library
 
-The library is one folder. Copy it to back it up. To move it, move the folder and change `library` in the config. Nothing else refers to its location. Originals, page images and frames aren't in the library's git history, so back up the folder, not only the repository.
+The library is one folder. Copy it to back it up. To move or rename it, close every session open in it first, then move the folder and change `library` in the config. Nothing else refers to its location. Sessions started in the old folder can't be resumed, so start new ones in the new folder. Originals, page images and frames aren't in the library's git history, so back up the folder, not only the repository.
 
 ## Coming from 0.5
 
