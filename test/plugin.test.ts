@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { checkLibrary } from '../plugin/engine/check.ts';
@@ -144,5 +145,29 @@ test('the command line runs the same tools', async () => {
     assert.match(cli('status').stdout, /1 domains, 2 topics/);
   } finally {
     fx.cleanup();
+  }
+});
+
+test('the Codex installer copies the plugin and lists it in the personal marketplace, keeping other entries', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kf-codex-home-'));
+  try {
+    const marketplace = path.join(home, '.agents', 'plugins', 'marketplace.json');
+    fs.mkdirSync(path.dirname(marketplace), { recursive: true });
+    fs.writeFileSync(marketplace, JSON.stringify({ name: 'personal', plugins: [{ name: 'other', source: { source: 'local', path: './plugins/other' } }] }));
+    const install = () => spawnSync(process.execPath, [path.join(PLUGIN, '..', 'scripts', 'install-codex.mjs'), '--no-register'], { env: { ...process.env, USERPROFILE: home, HOME: home }, encoding: 'utf8' });
+    const first = install();
+    assert.equal(first.status, 0, first.stderr);
+    const launch = JSON.parse(fs.readFileSync(path.join(home, 'plugins', 'know-fu', '.mcp.json'), 'utf8'));
+    assert.equal(launch.mcpServers['know-fu'].args[0], path.join(home, 'plugins', 'know-fu', 'scripts', 'launch.mjs'));
+    const listed = JSON.parse(fs.readFileSync(marketplace, 'utf8'));
+    assert.deepEqual(listed.plugins.map((p: { name: string }) => p.name), ['other', 'know-fu']);
+    assert.equal(listed.plugins[1].source.path, './plugins/know-fu');
+    const second = install();
+    assert.equal(second.status, 0, second.stderr);
+    assert.match(second.stdout, /already listed/);
+    assert.equal(JSON.parse(fs.readFileSync(marketplace, 'utf8')).plugins.length, 2);
+    assert.ok(fs.existsSync(path.join(home, '.know-fu', 'codex-plugin-previous', 'scripts', 'launch.mjs')));
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
   }
 });

@@ -6,6 +6,16 @@ Entries before 0.6.0 describe the earlier engine, and the files and tools they n
 
 ## Unreleased
 
+### 2026-12-03 - 0.12.3: a fresh install that works for Codex, and folder names you'll recognize
+
+Why: the owner's library folder was called `library`, and the coding agent's sidebar lists each project under its folder name with no way to rename it, so his library showed up as just "library". Tidying his folders led to a fresh install from GitHub into a throwaway home folder, the first since 0.6, which found that the Codex install had never worked on a new machine.
+
+- **Codex install fixed.** `scripts/install-codex.mjs` copied the plugin but never listed it in Codex's personal marketplace, so `codex plugin add know-fu@personal` failed with "plugin `know-fu` was not found in marketplace `personal`". The owner's machine had the entry by hand. The installer now adds it to `~/.agents/plugins/marketplace.json`, keeping other entries, and runs `codex plugin add` itself, looking in `~/.codex/.sandbox-bin` when `codex` isn't on PATH, as with the desktop app. `--no-register` skips that last step.
+- **Claude Code runs from the clone.** Setup said the plugin runs wherever Claude Code keeps its own copy. A plugin added from a local clone is run straight from that clone, so setup now says to keep it in place, and how to move it (`claude plugin marketplace add <new folder>` points the existing install at it).
+- **Folder names.** Setup asks about the library folder's name and suggests a recognizable one, and suggests putting the library next to the clone. The README's clone command names the clone `Know Fu plugin` and shows that layout. "Moving or backing up a library" covers renaming: close sessions open in the folder first, and expect sessions started in the old folder not to resume.
+- Validation: from GitHub `staging` into a throwaway home, Claude Code and Codex config folders: `init`, `claude plugin marketplace add` and `install`, the Codex installer twice (first install and reinstall), `codex plugin list`, and each host's MCP server answering `kf_status` from the library folder as the home session. Tests: 34 pass, the new one running the Codex installer twice against a temporary home folder with another plugin already listed.
+- Documentation impact: `README.md`, `plugin/docs/setup.md`, `LESSONS.md`. No engine change.
+
 ### 2026-11-24 - 0.12.2: names beside source keys, and the rest of what the owner asked for after reading the first library
 
 Why: the owner read the library the 0.12 test produced and asked for four things before he starts his own. The decisions are in the north star under 24 November.

@@ -87,11 +87,25 @@ Know Fu runs when you invoke it: `/know-fu:know-fu` in Claude Code, `$know-fu` i
 
 ## Getting started
 
-Clone the repository, open it in your coding agent and say:
+You need Node 22.18 or newer (24 recommended) and git. Everything else is optional, depending on what you feed it.
+
+Make a folder for Know Fu and clone the repository into it. Keep the clone there, because Claude Code runs Know Fu straight from it.
+
+```sh
+git clone https://github.com/Barncore/know-fu "Know Fu plugin"
+```
+
+Open the clone in your coding agent and say:
 
 > Read AGENTS.md and plugin/docs/setup.md, then set up Know Fu on this machine.
 
-You need Node 22.18 or newer (24 recommended) and git. Everything else is optional, depending on what you feed it.
+The agent asks where your library should go. Next to the clone keeps everything in one place:
+
+```
+Know Fu/
+  Know Fu plugin/   the code Claude Code and Codex install from
+  Know Fu brain/    your library
+```
 
 ## Where it's at
 

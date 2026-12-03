@@ -27,6 +27,10 @@ On Windows, the `pdftotext` that Git for Windows puts on PATH is Xpdf's and won'
 
 Ask the owner. The library is a folder of Markdown files plus each source's original file, so it grows with what is ingested: a 360-page PDF adds about 5 MB. Put it somewhere that gets backed up and isn't inside this repository. A session opened in that folder is the home session, the only one that ingests.
 
+Suggest putting it next to this repository's folder, so one folder holds both: the clone (the code, named `Know Fu plugin` if the README's clone command was used) and the library (the knowledge).
+
+Ask about the folder's name too, and suggest one the owner will recognize, like `Know Fu brain`. Coding agents list each project under its folder's name, and that label usually can't be changed in the app, so a folder named `library` shows up as just "library". Renaming it later works (see [Moving or backing up a library](#moving-or-backing-up-a-library)), but chats already started there stay under the old name.
+
 ## 2. Create it
 
 ```sh
@@ -49,7 +53,7 @@ claude plugin install know-fu@know-fu
 
 Or straight from GitHub, typed in a Claude Code session (2.1.275 or later): `/plugin install know-fu --marketplace Barncore/know-fu`.
 
-Then restart the app or start a new session. The plugin folder is self-contained, engine included, so it runs wherever Claude Code keeps it. To update later, pull the repository and run `claude plugin update know-fu@know-fu`.
+Then restart the app or start a new session. Claude Code runs a plugin added this way straight from the clone, without a copy of its own, so keep the clone where it is. To update later, pull the repository and run `claude plugin update know-fu@know-fu`. To move or rename the clone, move it, then run `claude plugin marketplace add <new folder>`: Claude Code points the existing install at the new folder. A plugin installed straight from GitHub is copied by Claude Code instead, and needs no clone.
 
 **Codex.** Run:
 
@@ -57,11 +61,11 @@ Then restart the app or start a new session. The plugin folder is self-contained
 node <repo>/scripts/install-codex.mjs
 ```
 
-It copies the plugin to `~/plugins/know-fu` (keeping the previous copy in `~/.know-fu/codex-plugin-previous`) and writes the machine-local launch file there. Then refresh Codex with `codex plugin add know-fu@personal` and restart it.
+It copies the plugin to `~/plugins/know-fu` (keeping the previous copy in `~/.know-fu/codex-plugin-previous`) and writes the machine-local launch file there. It lists that copy in Codex's personal marketplace, `~/.agents/plugins/marketplace.json`, keeping any other entries, then runs `codex plugin add know-fu@personal`. The Codex desktop app doesn't put `codex` on PATH, so the installer also looks in `~/.codex/.sandbox-bin`; if it finds neither, it says so, and you run that command yourself or install Know Fu from the Personal marketplace in the app. Restart Codex afterwards. Codex runs the copy in `~/plugins/know-fu`, so the clone is only needed again for the next update: pull it and run the installer again.
 
 ## 4. Check it
 
-In a new session, invoke the skill (`/know-fu:know-fu` in Claude Code, `$know-fu` in Codex) and ask for the status. `kf_status` reports the library path, whether this session is the home session, and which extraction tools it found. From a shell, the same check is:
+In a new session, invoke the skill (`/know-fu:know-fu` in Claude Code, `$know-fu` in Codex) and ask for the status. `kf_status` reports the library path, whether this session is the home session, and which extraction tools it found. From a shell in the library folder, the same check is:
 
 ```sh
 node <repo>/plugin/engine/cli.ts status
@@ -122,7 +126,7 @@ With yt-dlp installed, `kf_source` takes a video link in place of a file. `actio
 
 ## Moving or backing up a library
 
-The library is one folder. Copy it to back it up. To move it, move the folder and change `library` in the config. Nothing else refers to its location. Originals, page images and frames aren't in the library's git history, so back up the folder, not only the repository.
+The library is one folder. Copy it to back it up. To move or rename it, close every session open in it first, then move the folder and change `library` in the config. Nothing else refers to its location. Sessions started in the old folder can't be resumed, so start new ones in the new folder. Originals, page images and frames aren't in the library's git history, so back up the folder, not only the repository.
 
 ## Coming from 0.5
 
