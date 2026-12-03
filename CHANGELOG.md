@@ -6,6 +6,15 @@ Entries before 0.6.0 describe the earlier engine, and the files and tools they n
 
 ## Unreleased
 
+### 2026-12-03 - 0.12.3: name the library folder something you'll recognize
+
+Why: the owner's library folder was called `library`, and the coding agent's sidebar lists each project under its folder name with no way to rename it, so his library showed up as just "library". Renaming the folder fixed it, but only after chats had been started there.
+
+- Setup now asks about the folder's name when it asks where the library lives, and suggests a recognizable one.
+- "Moving or backing up a library" now covers renaming: close sessions open in the folder first, and expect sessions started in the old folder not to resume.
+- Documentation impact: `plugin/docs/setup.md` only. No engine change.
+- Tests: unchanged, all pass.
+
 ### 2026-11-24 - 0.12.2: names beside source keys, and the rest of what the owner asked for after reading the first library
 
 Why: the owner read the library the 0.12 test produced and asked for four things before he starts his own. The decisions are in the north star under 24 November.
