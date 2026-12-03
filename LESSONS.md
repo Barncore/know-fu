@@ -2,6 +2,10 @@
 
 Things this project learned the hard way, newest first. Each one says what happened and what to do differently.
 
+## 2026-12-03 - Test an install from a clean home folder
+
+The Codex installer was written, documented and run on the owner's machine, where it always worked, because his Codex marketplace file already listed Know Fu from an earlier hand setup. On a new machine the documented command failed on its first step, and nobody had tried one since 0.6. An install that runs where you built it proves little: the machine carries leftovers the instructions never mention. Before calling an install path done, run it from GitHub with `USERPROFILE`, `HOME`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME` pointed at an empty folder.
+
 ## 2026-11-24 - A number that describes becomes a number to hit
 
 The checker printed words written against words read and warned above 35%. The guide said to read it "as a description and never as a target". In the first real video test one reader trimmed a good account to get under it, and the other shipped at 74% and ignored it. Neither outcome was the point: the retelling the number was meant to catch is writing that follows the source's order and voice, and a short text can do that. 0.5 had the same problem with evidence levels, which came out "moderate" 91% of the time. When the thing you care about is a judgment, teach the judgment in the guide with an example and let the reader make it. A number beside it will be aimed at, whatever the prose says.
