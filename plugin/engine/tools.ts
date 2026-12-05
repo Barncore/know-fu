@@ -12,7 +12,7 @@ import { formatFrontmatter, asText } from './frontmatter.ts';
 import { loadLibrary, topicByPath } from './library.ts';
 import { brief, connect, read, recall } from './recall.ts';
 import { syncIndex } from './search.ts';
-import { addSource, embedLine, findSource, keepExhibit, relinkSources } from './sources.ts';
+import { abandonSource, embedLine, findSource, finishSource, keepExhibit, prepareSource, relinkSources } from './sources.ts';
 import { exists, fail, readJson, samePath, slugify, today, writeText } from './util.ts';
 
 export type ToolResult = { text: string; image?: string; images?: string[] };
@@ -29,16 +29,42 @@ export function version(): string {
   }
 }
 
-/** One writer at a time. Two agents can share a library because only one of them holds this while it changes files. */
-async function withLock<T>(config: Config, what: string, work: () => Promise<T> | T): Promise<T> {
+/**
+ * One writer at a time. Two agents can share a library because only one of them holds this while it changes files.
+ * `wait` is for work that has already been paid for, such as a finished transcription: it waits that many seconds
+ * for a short holder (a check, a kept exhibit, another registration moving in) instead of failing at once.
+ */
+async function withLock<T>(config: Config, what: string, work: () => Promise<T> | T, wait = 0): Promise<T> {
   const lock = path.join(config.library, '.knowfu', 'write.lock');
   fs.mkdirSync(path.dirname(lock), { recursive: true });
-  if (exists(lock)) {
-    const held = fs.statSync(lock);
-    if (Date.now() - held.mtimeMs < 30 * 60 * 1000) fail('BUSY', `Another session is changing the library (${fs.readFileSync(lock, 'utf8').trim()}). Wait for it to finish, or delete ${lock} if that session is gone.`);
-    fs.rmSync(lock, { force: true });
+  const until = Date.now() + wait * 1000;
+  for (;;) {
+    // The holder can let go between any two of these calls, so a lock that has gone missing means try again.
+    const held = fs.statSync(lock, { throwIfNoEntry: false });
+    if (held) {
+      if (Date.now() - held.mtimeMs < 30 * 60 * 1000) {
+        if (Date.now() < until) {
+          await new Promise(r => setTimeout(r, 500));
+          continue;
+        }
+        let holder = '';
+        try {
+          holder = fs.readFileSync(lock, 'utf8').trim();
+        } catch {
+          continue;
+        }
+        fail('BUSY', `Another session is changing the library (${holder}). Wait for it to finish, or delete ${lock} if that session is gone.`);
+      }
+      fs.rmSync(lock, { force: true });
+    }
+    try {
+      fs.writeFileSync(lock, `${what}, started ${new Date().toISOString()} from ${projectDir()}`, { flag: 'wx' });
+      break;
+    } catch (error: any) {
+      // Another writer took it between the look and the write.
+      if (error?.code !== 'EEXIST') throw error;
+    }
   }
-  fs.writeFileSync(lock, `${what}, started ${new Date().toISOString()} from ${projectDir()}`, { flag: 'wx' });
   try {
     return await work();
   } finally {
@@ -275,7 +301,12 @@ export const TOOLS: Tool[] = [
         let committed = '';
         const done = await withLock(config, 'relinking sources', async () => {
           const result = relinkSources(config, String(args.file), { dryRun });
-          if (!dryRun && result.relinked.length) committed = commitLibrary(config.library, `source: relinked ${result.relinked.length} ${result.relinked.length === 1 ? 'recording' : 'recordings'} to ${path.resolve(String(args.file))}`);
+          if (!dryRun && result.relinked.length)
+            committed = commitLibrary(
+              config.library,
+              `source: relinked ${result.relinked.length} ${result.relinked.length === 1 ? 'recording' : 'recordings'} to ${path.resolve(String(args.file))}`,
+              result.relinked.map(r => `sources/${r.id}/source.md`),
+            );
           return result;
         });
         const gb = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(2)} GB`;
@@ -292,12 +323,26 @@ export const TOOLS: Tool[] = [
       requireHome(config, 'Adding a source');
       if (!args.file) fail('INVALID', 'action "add" needs file: the full path of the source.');
       let committed = '';
-      const added = await withLock(config, 'adding a source', async () => {
-        const result = await addSource(config, args as any);
-        // Registration gets its own commit, so a later ingest commit holds only what the ingest wrote.
-        committed = commitLibrary(config.library, `source: registered ${result.key} (${result.id})`);
-        return result;
-      });
+      // Extraction takes minutes for a recording and writes only under .knowfu, so it runs without the lock.
+      const prepared = await prepareSource(config, args as any);
+      let added: ReturnType<typeof finishSource>;
+      try {
+        added = await withLock(
+          config,
+          'adding a source',
+          () => {
+            const result = finishSource(config, prepared);
+            // Registration gets its own commit, of the source's folder alone, so a chapter being written elsewhere in the
+            // library is never committed under this message.
+            committed = commitLibrary(config.library, `source: registered ${result.key} (${result.id})`, [`sources/${result.id}`]);
+            return result;
+          },
+          120,
+        );
+      } catch (error) {
+        abandonSource(prepared);
+        throw error;
+      }
       const lines = [
         `Added ${added.key} · ${added.id}: ${added.units} ${added.unit_kind === 'page' ? 'pages' : added.unit_kind === 'section' ? 'sections' : 'time units'}, ${added.words} words, extracted with ${added.extractor}. The original was ${added.original}.`,
         `Folder: ${added.folder}`,
