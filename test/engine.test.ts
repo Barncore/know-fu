@@ -298,27 +298,34 @@ test('a long span of source text comes back in pieces that say where to continue
   }
 });
 
-test('a note may run to 2,000 words, and recall still loads long notes whole beside each other', async () => {
+test('a note may run to 2,000 words, a method or a case to 4,000, and recall loads a long one with a typical one beside it', async () => {
   const fx = await builtLibrary();
   try {
     const sentence = 'The shino carbon trap needs the flame starved early, so carbon settles in the glaze before it melts. ';
-    const note = (slug: string, title: string, words: number) =>
+    const note = (slug: string, kind: string, words: number) =>
       write(
         fx.root,
         `knowledge/ceramics/wood-firing/notes/${slug}.md`,
-        `---\ntype: note\nkind: method\ntitle: ${title}\nsummary: Starve the flame early so carbon settles into a shino glaze before it melts.\nprinciples: [atmosphere-decides-colour]\nsources: [WKH]\nbasis: source\nupdated: 2026-12-05\n---\n${sentence.repeat(Math.round(words / 18))}\n`,
+        `---\ntype: note\nkind: ${kind}\ntitle: Shino carbon trap ${slug.split('-').at(-1)}\nsummary: Starve the flame early so carbon settles into a shino glaze before it melts.\nprinciples: [atmosphere-decides-colour]\nsources: [WKH]\nbasis: source\nupdated: 2026-12-05\n---\n${sentence.repeat(Math.round(words / 18))}\n`,
       );
-    const long = note('shino-carbon-trap', 'Shino carbon trap timing', 1900);
-    note('shino-carbon-trap-cases', 'Shino carbon trap cases', 1500);
-    const sized = () => checkLibrary(fx.root).warnings.filter(w => w.code === 'size' && /shino-carbon-trap\.md/.test(w.file ?? ''));
-    assert.equal(sized().length, 0, 'a 1,900-word note is within the limit');
-    fs.writeFileSync(long, fs.readFileSync(long, 'utf8').replace(/\n$/, sentence.repeat(20) + '\n'));
-    assert.match(sized()[0]?.message ?? '', /split it[\s\S]*Never shorten the explanation/);
-    fs.writeFileSync(long, fs.readFileSync(long, 'utf8').replace(sentence.repeat(20), ''));
-    // 6,000 tokens was the default when notes stopped at 1,500 words: it holds only one of these two.
+    const sized = (slug: string) => checkLibrary(fx.root).warnings.filter(w => w.code === 'size' && w.file.replace(/\\/g, '/').endsWith(`/${slug}.md`));
+    const grow = (file: string, words: number) => fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/\n$/, sentence.repeat(Math.round(words / 18)) + '\n'));
+    // A reference note: 1,900 words is within the limit, 2,300 is asked about.
+    const reference = note('shino-carbon-trap-reference', 'reference', 1900);
+    assert.equal(sized('shino-carbon-trap-reference').length, 0);
+    grow(reference, 400);
+    assert.match(sized('shino-carbon-trap-reference')[0]?.message ?? '', /Past 2,000 a note[\s\S]*split it[\s\S]*a point made twice[\s\S]*Never shorten the reasoning, steps, numbers, exceptions or cases/);
+    fs.rmSync(reference);
+    // A method gets twice the room, since a procedure with its decision points is one idea that runs long.
+    const method = note('shino-carbon-trap-method', 'method', 3400);
+    assert.equal(sized('shino-carbon-trap-method').length, 0, 'a 3,400-word method is within its limit');
+    // 8,000 tokens holds the long method alone; the default holds a typical note beside it.
+    note('shino-carbon-trap-case', 'case', 700);
     const loaded = (text: string) => (text.match(/### Shino carbon trap/g) ?? []).length;
-    assert.equal(loaded((await runTool('kf_recall', { query: 'shino carbon trap', budget: 6000 })).text), 1);
+    assert.equal(loaded((await runTool('kf_recall', { query: 'shino carbon trap', budget: 8000 })).text), 1);
     assert.equal(loaded((await runTool('kf_recall', { query: 'shino carbon trap' })).text), 2);
+    grow(method, 800);
+    assert.match(sized('shino-carbon-trap-method')[0]?.message ?? '', /Past 4,000 even a method usually holds more than one/);
   } finally {
     fx.cleanup();
   }

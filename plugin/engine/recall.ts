@@ -187,8 +187,9 @@ export function recall(lib: Library, options: RecallOptions, semantic?: Semantic
   const queries = (Array.isArray(options.query) ? options.query : [options.query]).map(q => String(q ?? '').trim()).filter(Boolean);
   if (!queries.length) fail('INVALID', 'Give kf_recall a query: the question in plain words, or a list of sub-questions.');
   const topic = options.topic ? requireTopic(lib, options.topic).path : undefined;
-  // Raised from 6,000 with the note limit (1,500 to 2,000 words), so as many full notes load as before.
-  const budget = Math.max(400, options.budget ?? 8000);
+  // The first note always loads whole; the budget decides what comes beside it. Notes run about 1.44 tokens a word,
+  // so a 3,500-word method costs about 4,900 tokens, and at 10,000 a typical note (about 1,050) still fits beside it.
+  const budget = Math.max(400, options.budget ?? 10000);
   const seen = new Set(options.seen ?? []);
   const { notes, principles, ideaHits } = rank(lib, queries, topic, !!options.ideas, semantic);
   const out: string[] = [`# Recall: ${queries.join(' / ')}`, ''];
