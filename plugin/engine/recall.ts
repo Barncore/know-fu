@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { Config } from './config.ts';
 import type { Semantic } from './embed.ts';
 import { asList, asText } from './frontmatter.ts';
-import { backing, imageFiles, noteBySlug, notePrinciples, notesUnder, isRetired, resolveLink, sourceByKey, sourceLabel, topicByPath } from './library.ts';
+import { backing, evidenceKeys, imageFiles, noteBySlug, notePrinciples, notesUnder, isRetired, resolveLink, sourceByKey, sourceLabel, topicByPath } from './library.ts';
 import type { Doc, Note, Library, Principle, Topic } from './library.ts';
 import { search } from './search.ts';
 import type { Hit } from './search.ts';
@@ -44,7 +44,7 @@ export function brief(lib: Library, topicRef?: string): string {
   if (topicRef) {
     const topic = requireTopic(lib, topicRef);
     const notes = lib.notes.filter(a => a.topic === topic.path && !isRetired(a));
-    const sources = [...new Set([...topic.principles.flatMap(p => p.evidence.map(e => e.key)).filter(key => sourceByKey(lib, key)), ...notes.flatMap(a => asList(a.fm.sources)).filter(key => sourceByKey(lib, key))])];
+    const sources = [...new Set([...topic.principles.flatMap(p => evidenceKeys(p)).filter(key => sourceByKey(lib, key)), ...notes.flatMap(a => asList(a.fm.sources)).filter(key => sourceByKey(lib, key))])];
     return [
       `# ${asText(topic.fm.title) || topic.slug} (\`${topic.path}\`)`,
       '',

@@ -13,6 +13,8 @@ import {
   STANCES,
   SUPPORT_KINDS,
   backing,
+  evidenceKeys,
+  familyOf,
   imageFiles,
   parseEvidenceHead,
   sourceName,
@@ -262,13 +264,31 @@ function principleIssues(lib: Library, p: Principle, keys: Map<string, string>, 
     add({ level: 'error', code: 'principle', message: 'no "- **Merit:**" line. Weigh the reasoning in a sentence or two: does the "because" follow from what the sources show, what is the strongest objection, and where is the support thin?' });
   if (countWords(p.summary) > LIMITS.summaryMax) add({ level: 'warn', code: 'summary', message: `the summary runs ${countWords(p.summary)} words; it is the principle's line on the topic page, so keep it under ${LIMITS.summaryMax}` });
   if (!p.evidence.length) add({ level: 'error', code: 'evidence', message: 'no "## Evidence" section. Give each source that bears on this principle an entry headed like "### KEY: states it", saying what it brings and where.' });
-  const entered = new Set<string>();
+  // A source stands in one place per principle: an entry of its own, or a citation under another entry's "Restated in".
+  const entered = new Map<string, 'entry' | 'restated'>();
+  const place = (key: string, as: 'entry' | 'restated', line: number) => {
+    const earlier = entered.get(key);
+    if (earlier === 'entry' && as === 'entry') add({ level: 'error', code: 'evidence', line, message: `two evidence entries for ${key}. A source has one entry per principle; add to the one that is there.` });
+    else if (earlier)
+      add({
+        level: 'error',
+        code: 'evidence',
+        line,
+        message:
+          earlier === as
+            ? `${key} is listed under "Restated in" twice. Keep it under the entry it restates.`
+            : `${key} has its own entry and is also listed under "Restated in". A source stands in one place per principle: keep the entry if it brings something the principle didn't have, or the citation if it only says the same.`,
+      });
+    else entered.set(key, as);
+  };
   for (const entry of p.evidence) {
     const where = { line: entry.line };
     const own = /^(owner|synthesis)$/i.test(entry.key);
-    if (entered.has(entry.key)) add({ level: 'error', code: 'evidence', ...where, message: `two evidence entries for ${entry.key}. A source has one entry per principle; add to the one that is there.` });
-    entered.add(entry.key);
-    if (own) continue;
+    place(entry.key, 'entry', entry.line);
+    if (own) {
+      if (entry.restated.length) add({ level: 'error', code: 'evidence', ...where, message: `"Restated in" belongs under a source's entry, and this one is ${entry.key}'s. Put each citation under the entry of the source it restates.` });
+      continue;
+    }
     if (!keys.has(entry.key)) {
       add({ level: 'error', code: 'evidence', ...where, message: `the evidence entry "${entry.key}" isn't a source key in the library (keys: ${[...keys.keys()].join(', ') || 'none'}). Head each entry with a source key, or with "Owner" or "Synthesis".` });
       continue;
@@ -276,9 +296,23 @@ function principleIssues(lib: Library, p: Principle, keys: Map<string, string>, 
     if (!entry.stance)
       add({ level: 'error', code: 'evidence', ...where, message: `the entry for ${entry.key} doesn't say how the source stands. Head it "### ${entry.key}: states it", or with ${STANCES.slice(1).join(', ')} in place of states.` });
     if (!entry.cited.includes(entry.key)) add({ level: 'error', code: 'evidence', ...where, message: `the entry for ${entry.key} cites nothing from it. Say what the source brings and where, like [${entry.key} p.12].` });
-    if (countWords(entry.text) < 8) add({ level: 'warn', code: 'evidence', ...where, message: `the entry for ${entry.key} is nearly empty. Say what this source adds: its reasoning, its cases, or where it draws the limit.` });
+    if (countWords(entry.prose) < 8) add({ level: 'warn', code: 'evidence', ...where, message: `the entry for ${entry.key} is nearly empty. Say what this source adds: its reasoning, its cases, or where it draws the limit.` });
+    const host = sourceByKey(lib, entry.key)!;
+    for (const key of entry.restated) {
+      if (key === entry.key) continue;
+      place(key, 'restated', entry.line);
+      // An unknown key is already reported where it is cited.
+      const source = sourceByKey(lib, key);
+      if (source && familyOf(source) !== familyOf(host))
+        add({
+          level: 'error',
+          code: 'evidence',
+          ...where,
+          message: `${key} is listed under "Restated in" in the entry for ${entry.key}, but the two don't share a family (${familyOf(source)}, ${familyOf(host)}). A separate source is a second observation, and the topic page counts it: give ${key} its own entry. One line and its citation is enough.`,
+        });
+    }
   }
-  for (const key of cited) if (!entered.has(key)) add({ level: 'warn', code: 'evidence', message: `the text cites ${key}, but "## Evidence" has no entry for it` });
+  for (const key of cited) if (!entered.has(key)) add({ level: 'warn', code: 'evidence', message: `the text cites ${key}, but "## Evidence" has no entry for it and no entry lists it under "Restated in"` });
 }
 
 function ranges(indexes: number[], source: Source): string {
@@ -400,7 +434,7 @@ export function checkLibrary(root: string, options: { fix?: boolean } = {}): Rep
     if (original && !exists(original)) add({ level: 'warn', code: 'original', message: `the original file isn't at ${original}, so its pages or frames can't be viewed. If it moved, kf_source action "relink" with file set to its new folder finds it by its hash.` });
     const status = asText(source.fm.status);
     const citing = lib.notes.filter(a => !isRetired(a) && asList(a.fm.sources).includes(source.key));
-    const resting = lib.topics.flatMap(t => t.principles).filter(p => p.evidence.some(e => e.key === source.key));
+    const resting = lib.topics.flatMap(t => t.principles).filter(p => evidenceKeys(p).includes(source.key));
     // What has been read so far is what the map covers. A long source ingested over several sessions is
     // measured against that, never against pages nobody has read yet.
     const covered = new Set<number>();
@@ -535,7 +569,7 @@ export function nameEvidence(text: string, lib: Library): string {
 /** The sources a topic rests on, by key, so any citation on its pages can be read without opening another file. */
 export function sourceKeys(lib: Library, topic: Topic): string[] {
   const used = new Set<string>();
-  for (const p of topic.principles) for (const entry of p.evidence) used.add(entry.key);
+  for (const p of topic.principles) for (const key of evidenceKeys(p)) used.add(key);
   for (const note of lib.notes) if (note.topic === topic.path && !isRetired(note)) for (const key of asList(note.fm.sources)) used.add(key);
   return lib.sources
     .filter(s => used.has(s.key))
