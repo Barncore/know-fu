@@ -205,6 +205,80 @@ test('a recording is transcribed only after the owner approves the cost, and nev
   }
 });
 
+/** A short tone as a stand-in recording, and a transcription API set up in the config. Null where FFmpeg can't make one. */
+function toneSetup(fx: { dir: string; config: string }, seconds: number[]): string[] | null {
+  if (!has(() => findTool(loadConfig(), 'ffmpeg')) || !has(() => findTool(loadConfig(), 'ffprobe'))) return null;
+  const files = seconds.map((s, i) => path.join(fx.dir, `lesson-${i + 1}.wav`));
+  for (const [i, file] of files.entries()) {
+    const made = spawnSync(findTool(loadConfig(), 'ffmpeg'), ['-nostdin', '-y', '-f', 'lavfi', '-i', `sine=frequency=440:duration=${seconds[i]}`, file], { stdio: 'ignore' });
+    if (made.status !== 0) return null;
+  }
+  const raw = JSON.parse(fs.readFileSync(fx.config, 'utf8'));
+  fs.writeFileSync(fx.config, JSON.stringify({ ...raw, transcription: { endpoint: 'https://transcribe.invalid/v1/audio/transcriptions', model: 'test-model', api_key_file: write(fx.dir, 'key.txt', 'not-a-real-key'), cost_per_minute: 0.6 } }));
+  return files;
+}
+
+const spoken = () => new Response(JSON.stringify({ text: 'Risk first. Then size.', segments: [{ start: 0, end: 3, text: 'Risk first.' }, { start: 3, end: 6, text: 'Then size.' }] }), { status: 200 });
+
+test('registration holds the write lock only to move a source in, so checks and other registrations go on meanwhile', async t => {
+  const fx = freshLibrary();
+  try {
+    const files = toneSetup(fx, [6, 7]);
+    if (!files) return t.skip("FFmpeg isn't installed or can't synthesize a test tone");
+    // The first recording's transcription waits until the test lets it finish: the minutes a real one takes.
+    let release!: () => void;
+    const held = new Promise<void>(r => (release = r));
+    let started!: () => void;
+    const sending = new Promise<void>(r => (started = r));
+    let calls = 0;
+    const fetcher = (async () => {
+      calls++;
+      if (calls === 1) {
+        started();
+        await held;
+      }
+      return spoken();
+    }) as typeof fetch;
+    // Two titles that derive the same citation key, as one course's lessons often do.
+    const first = runTool('kf_source', { action: 'add', file: files[0], title: 'Lesson', id: 'lesson-one', max_cost: 1, fetcher });
+    await sending;
+    // While it transcribes, the library can be checked and another recording registered. Before 0.15 both were BUSY.
+    assert.match((await runTool('kf_check', {})).text, /Library:/);
+    const second = (await runTool('kf_source', { action: 'add', file: files[1], title: 'Lesson', id: 'lesson-two', max_cost: 1, fetcher })).text;
+    assert.match(second, /Added L\w* · lesson-two/);
+    // The same recording can't be sent for transcription twice at once: that would pay for it twice.
+    await assert.rejects(runTool('kf_source', { action: 'add', file: files[0], title: 'Lesson again', id: 'lesson-again', max_cost: 1, fetcher }), /already being added/);
+    assert.equal(calls, 2);
+    release();
+    const done = (await first).text;
+    const lib = loadLibrary(fx.root);
+    const keys = lib.sources.map(s => s.key);
+    assert.equal(new Set(keys).size, 2, `each source has its own key: ${keys.join(', ')}`);
+    assert.match(done, new RegExp(`Added ${lib.sources.find(s => s.id === 'lesson-one')!.key} · lesson-one`));
+    assert.deepEqual(checkLibrary(fx.root).errors.filter(e => e.code === 'structure'), [], 'nothing half-made is left in sources/');
+    assert.deepEqual(fs.readdirSync(path.join(fx.root, '.knowfu', 'adding')), [], 'the reservations are cleared');
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("a key's spending limit stops registration with a message that says every later recording will be refused too", async t => {
+  const fx = freshLibrary();
+  try {
+    const files = toneSetup(fx, [6]);
+    if (!files) return t.skip("FFmpeg isn't installed or can't synthesize a test tone");
+    const fetcher = (async () => new Response('{"error":{"message":"Insufficient credits. This key has a daily limit."}}', { status: 402 })) as typeof fetch;
+    await assert.rejects(addSource(loadConfig(), { file: files[0], title: 'Lesson', key: 'LSN', fetcher, max_cost: 1 }), (error: any) => {
+      assert.equal(error.code, 'SPEND_LIMIT');
+      assert.match(error.message, /402[\s\S]*Insufficient credits[\s\S]*every later recording[\s\S]*stop/i);
+      return true;
+    });
+    assert.equal(loadLibrary(fx.root).sources.length, 0);
+  } finally {
+    fx.cleanup();
+  }
+});
+
 test('padded chunks share no core, and sentences are cut from word timestamps', () => {
   const plan = chunkPlan(700);
   assert.deepEqual(

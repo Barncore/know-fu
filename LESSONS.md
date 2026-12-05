@@ -2,6 +2,10 @@
 
 Things this project learned the hard way, newest first. Each one says what happened and what to do differently.
 
+## 2026-12-06 - Run a new test against the code before the change
+
+The first test written for 0.15.0's quotation check passed on 0.14.0 too. The fixture's transcript joins its first two cues into one line, so the sentence the test cited "wrongly" sat inside the one-sentence tolerance, and the test proved nothing about the change. Running each new test against an archive of the previous release (`git archive HEAD` into a scratch folder) showed it, and the case was moved to words from the first line cited two lines later. A new test that also passes on the old code is testing the fixture, so run it there before trusting it.
+
 ## 2026-12-03 - Test an install from a clean home folder
 
 The Codex installer was written, documented and run on the owner's machine, where it always worked, because his Codex marketplace file already listed Know Fu from an earlier hand setup. On a new machine the documented command failed on its first step, and nobody had tried one since 0.6. An install that runs where you built it proves little: the machine carries leftovers the instructions never mention. Before calling an install path done, run it from GitHub with `USERPROFILE`, `HOME`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME` pointed at an empty folder.
