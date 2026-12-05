@@ -494,6 +494,13 @@ async function extractMedia(config: Config, file: string, workDir: string, maxCo
         refused = true;
         return reply();
       }
+      // A refused payment is a limit on the key or the account. It is the same for the next recording, so a batch
+      // that carries on fails every one of them (4 December 2026: 35 lessons, one after another).
+      if (response.status === 402)
+        fail(
+          'SPEND_LIMIT',
+          `The transcription API refused payment (402) on chunk ${chunk.index}: ${raw.slice(0, 300)}. This is a limit on the API key or the account's credit, which only the owner can raise. Every later recording sent with this key will be refused the same way until the limit resets or is raised, so stop a batch here. Chunks already transcribed are kept in ${workDir}; calling again resumes there.`,
+        );
       if (!response.ok) fail('EXTRACTION_FAILED', `The transcription API answered ${response.status} on chunk ${chunk.index}: ${raw.slice(0, 300)}. Chunks already transcribed are kept in ${workDir}; calling again resumes there.`);
       // Saved per chunk, so a failure later never pays for the same audio twice.
       fs.writeFileSync(done, raw);

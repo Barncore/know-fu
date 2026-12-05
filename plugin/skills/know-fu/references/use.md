@@ -28,7 +28,7 @@ When the library has nothing on a question, say so plainly and name the kind of 
 
 A principle states what the sources hold, with the conditions where it breaks and a Merit line weighing its reasoning. It isn't a rule you must follow. Good work often breaks one on purpose. When your design departs from a principle, say so and why: "this breaks the contrast principle here, deliberately, because…". What matters is that a departure is a choice and never a drift.
 
-When two sources disagree, the library keeps both: the principle has an evidence entry for the source that disputes it, and a `debate` note says what separates them. Present the disagreement and which conditions favour each side. Don't pick a winner on which source is newer, longer or more confident. If the owner's situation matches one side's conditions, say that.
+When two sources disagree, the library keeps both: the principle has an evidence entry for the source that disputes it, and a `debate` note says what separates them. Present the disagreement and which conditions favour each side. Don't pick a winner on which source is newer, longer or more confident. If the owner's situation matches one side's conditions, say that. One teacher who revised their own view is not a disagreement: the principle states the later view, and the earlier one sits in that teacher's evidence entry marked superseded, with its date. Give the later view as theirs, and mention the earlier one when it bears on the question.
 
 ## Checking a design against the library
 
