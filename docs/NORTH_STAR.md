@@ -75,6 +75,11 @@ The seven rules that follow:
 
 Newest first. Each entry is the owner's decision unless it says otherwise.
 
+### 5 December 2026: recordings stay on the drive, and notes keep their detail
+
+- **No second copy of a recording.** The owner keeps his course videos in his own folders, and the library's sources had grown to 13 GB copying them. A recording is now pointed at by its path and hash; transcripts, filmstrips, frames and exhibits stay in the library. Documents and videos fetched from a link are still kept, since a document's folder is often cleared and a fetched video has no other home.
+- **Notes may run to 2,000 words, and are never compressed to fit.** "The whole idea of notes is to have a spot where the AI can go into specific detail behind the front layer of principles. I don't want Know Fu to compress explanations just to fit under the limit." Past 2,000 words the answer is a split along an idea's boundary, each part keeping its full explanation. The checker's warning used to suggest cutting background as well as splitting; it now names the split only and says never to shorten. Recall's default budget rose with the limit, from 6,000 to 8,000 tokens, so long notes still load whole beside each other.
+
 ### 24 November 2026: principles in their own files, weighed on the way in
 
 After two videos went into one test library, the owner read the result and asked for a different shape. Three things he saw: the topic page was growing toward the problem it was built to solve, the detail files mostly retold their sources (eight of nine were marked as reporting a source), and nothing said how good any idea's reasoning was. What he decided, over two rounds:

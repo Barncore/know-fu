@@ -8,6 +8,7 @@ import { loadLibrary, resolveLoc } from '../plugin/engine/library.ts';
 import { search } from '../plugin/engine/search.ts';
 import { runTool } from '../plugin/engine/tools.ts';
 import { migrateLibrary } from '../plugin/engine/migrate.ts';
+import { fileSha } from '../plugin/engine/util.ts';
 import { NOTES, TOPIC, builtLibrary, freshLibrary, write } from './helpers.ts';
 
 const codes = (issues: { code: string }[]) => issues.map(i => i.code);
@@ -54,6 +55,43 @@ test('a source becomes citable units, and the original is kept', async () => {
     await assert.rejects(runTool('kf_source', { action: 'add', file: fx.handbook, title: 'Again' }), /already in the library/);
     const other = write(fx.dir, 'other.md', 'Some other text that is long enough to count as a source of its own.\n');
     await assert.rejects(runTool('kf_source', { action: 'add', file: other, title: 'Other', key: 'WKH' }), /already used/);
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('a recording stays on the drive: relink frees an old copy, and finds a recording that moved', async () => {
+  const fx = await builtLibrary();
+  try {
+    // Before 0.12.4 a recording under 300 MB was copied into the library. Stand one up that way: a copy in
+    // original/ and a source page that points at it, with the recording's hash.
+    const talk = loadLibrary(fx.root).sources.find(s => s.key === 'ATK')!;
+    const recording = write(fx.dir, path.join('videos', 'course', 'talk.mp3'), 'not really audio, but the hash is what counts');
+    fs.mkdirSync(path.join(talk.dir, 'original'), { recursive: true });
+    for (const f of fs.readdirSync(path.join(talk.dir, 'original'))) fs.rmSync(path.join(talk.dir, 'original', f));
+    fs.copyFileSync(recording, path.join(talk.dir, 'original', 'talk.mp3'));
+    const page = path.join(talk.dir, 'source.md');
+    const sha = fileSha(recording);
+    fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace(/^original:.*$/m, 'original: original/talk.mp3').replace(/^sha256:.*$/m, `sha256: ${sha}`));
+    // A dry run changes nothing.
+    const dry = (await runTool('kf_source', { action: 'relink', file: path.join(fx.dir, 'videos'), dry_run: true })).text;
+    assert.match(dry, /Would relink 1 source/);
+    assert.ok(fs.existsSync(path.join(talk.dir, 'original', 'talk.mp3')));
+    const done = (await runTool('kf_source', { action: 'relink', file: path.join(fx.dir, 'videos') })).text;
+    assert.match(done, /Relinked 1 source[\s\S]*ATK[\s\S]*library copy deleted/);
+    assert.ok(!fs.existsSync(path.join(talk.dir, 'original')), 'the copy and its empty folder are gone');
+    assert.equal(loadLibrary(fx.root).sources.find(s => s.key === 'ATK')!.fm.original, recording);
+    // The handbook is a document, so it stays copied and relink leaves it alone.
+    assert.ok(fs.existsSync(path.join(loadLibrary(fx.root).sources.find(s => s.key === 'WKH')!.dir, 'original', 'handbook.md')));
+    // The owner moves the folder: the checker says so, and relink finds the recording in its new place by its hash.
+    const moved = path.join(fx.dir, 'archive');
+    fs.renameSync(path.join(fx.dir, 'videos'), moved);
+    assert.ok(codes(checkLibrary(fx.root).warnings).includes('original'));
+    const again = (await runTool('kf_source', { action: 'relink', file: moved })).text;
+    assert.match(again, /Relinked 1 source/);
+    assert.doesNotMatch(again, /library copy deleted/);
+    assert.equal(loadLibrary(fx.root).sources.find(s => s.key === 'ATK')!.fm.original, path.join(moved, 'course', 'talk.mp3'));
+    assert.ok(!codes(checkLibrary(fx.root).warnings).includes('original'));
   } finally {
     fx.cleanup();
   }
@@ -255,6 +293,32 @@ test('a long span of source text comes back in pieces that say where to continue
     // Registration was committed by itself.
     const log = fs.readFileSync(path.join(fx.root, 'log.md'), 'utf8');
     assert.match(log, /source: registered LNG \(a-long-text\)/);
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('a note may run to 2,000 words, and recall still loads long notes whole beside each other', async () => {
+  const fx = await builtLibrary();
+  try {
+    const sentence = 'The shino carbon trap needs the flame starved early, so carbon settles in the glaze before it melts. ';
+    const note = (slug: string, title: string, words: number) =>
+      write(
+        fx.root,
+        `knowledge/ceramics/wood-firing/notes/${slug}.md`,
+        `---\ntype: note\nkind: method\ntitle: ${title}\nsummary: Starve the flame early so carbon settles into a shino glaze before it melts.\nprinciples: [atmosphere-decides-colour]\nsources: [WKH]\nbasis: source\nupdated: 2026-12-05\n---\n${sentence.repeat(Math.round(words / 18))}\n`,
+      );
+    const long = note('shino-carbon-trap', 'Shino carbon trap timing', 1900);
+    note('shino-carbon-trap-cases', 'Shino carbon trap cases', 1500);
+    const sized = () => checkLibrary(fx.root).warnings.filter(w => w.code === 'size' && /shino-carbon-trap\.md/.test(w.file ?? ''));
+    assert.equal(sized().length, 0, 'a 1,900-word note is within the limit');
+    fs.writeFileSync(long, fs.readFileSync(long, 'utf8').replace(/\n$/, sentence.repeat(20) + '\n'));
+    assert.match(sized()[0]?.message ?? '', /split it[\s\S]*Never shorten the explanation/);
+    fs.writeFileSync(long, fs.readFileSync(long, 'utf8').replace(sentence.repeat(20), ''));
+    // 6,000 tokens was the default when notes stopped at 1,500 words: it holds only one of these two.
+    const loaded = (text: string) => (text.match(/### Shino carbon trap/g) ?? []).length;
+    assert.equal(loaded((await runTool('kf_recall', { query: 'shino carbon trap', budget: 6000 })).text), 1);
+    assert.equal(loaded((await runTool('kf_recall', { query: 'shino carbon trap' })).text), 2);
   } finally {
     fx.cleanup();
   }

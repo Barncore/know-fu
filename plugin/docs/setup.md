@@ -25,7 +25,7 @@ On Windows, the `pdftotext` that Git for Windows puts on PATH is Xpdf's and won'
 
 ## 1. Choose where the library lives
 
-Ask the owner. The library is a folder of Markdown files plus each source's original file, so it grows with what is ingested: a 360-page PDF adds about 5 MB. Put it somewhere that gets backed up and isn't inside this repository. A session opened in that folder is the home session, the only one that ingests.
+Ask the owner. The library is a folder of Markdown files plus a copy of each document, so it grows with what is ingested: a 360-page PDF adds about 5 MB. Audio and video files stay where the owner keeps them, and the library records their path; if that folder moves, `kf_source` action "relink" finds them again by their hash. A video added by its link has no other home, so it is kept in the library. Put it somewhere that gets backed up and isn't inside this repository. A session opened in that folder is the home session, the only one that ingests.
 
 Suggest putting it next to this repository's folder, so one folder holds both: the clone (the code, named `Know Fu plugin` if the README's clone command was used) and the library (the knowledge).
 

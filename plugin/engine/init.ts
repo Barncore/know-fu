@@ -14,7 +14,7 @@ This folder is a research library that an AI agent reads from and keeps. Everyth
 - \`knowledge/<domain>/<topic>/TOPIC.md\` is the front page of a subject: how it hangs together, then every principle in a line that links to its file.
 - \`knowledge/<domain>/<topic>/principles/\` holds one file per principle: what it says, why it holds, where it breaks, how well its logic stands up, what each source brings to it, and the notes that rest on it.
 - \`knowledge/<domain>/<topic>/notes/\` holds the notes, the detail behind the principles: one idea each (a mechanism, a method, a case, a reference table, a debate or a definition), with page citations.
-- \`sources/<id>/\` holds each source: the original file, its extracted text, and \`source.md\` with a map of what it covers and what it changed in the library.
+- \`sources/<id>/\` holds each source: a copy of a document (a recording stays where the owner keeps it), its extracted text, and \`source.md\` with a map of what it covers and what it changed in the library.
 - \`ideas/\` holds candidate inventions. They rest on the knowledge and never count as evidence for it.
 - \`inbox/\` holds items saved from other projects, waiting to be woven in.
 - \`log.md\` has one line per change. The full history is in git: \`git log\` shows it, and \`git revert\` undoes a change.
