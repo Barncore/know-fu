@@ -6,6 +6,17 @@ Entries before 0.6.0 describe the earlier engine, and the files and tools they n
 
 ## Unreleased
 
+### 2026-12-05 - 0.12.4: recordings stay on the owner's drive
+
+Why: the owner keeps his course videos in his own folders, and the library's `sources` folder had grown to 13 GB holding a second copy of each. Every recording under 300 MB was copied into `sources/<id>/original/`; only larger ones were left in place.
+
+- **Recordings are pointed at, not copied.** `kf_source` action "add" copies a document (PDF, text, EPUB and the rest) as before, since it is small and the folder it came from is often cleared after ingest. An audio or video file is left where it is: the source page's `original` field holds its full path and `sha256` proves which file it was. Transcripts, filmstrips, frames and exhibits are still made and kept in the source's folder. A video fetched from a link has no other home, so it is still kept in the library.
+- **`kf_source` action "relink"** (command line: `source relink <folder> --dry-run`). Given a folder, it finds each source's recording there by its hash, hashing only files whose size matches, and writes the new path to the source page. It does two jobs: it mends a source whose recording moved or was renamed, and it frees a recording copied in before 0.12.4, deleting the library copy once the outside file is proven to hold the same bytes. Documents and fetched videos are left alone. The change is committed to the library's git history.
+- **The checker warns when an original is missing** (code `original`), since moving a video folder now breaks the link without anything in the library changing. The `kf_read` error for a missing original names the relink action.
+- What it no longer does: it no longer keeps a second copy of a local recording, so a recording that is deleted from the drive can't be viewed again. Its transcript, filmstrips and kept exhibits are unaffected.
+- Tests: 35 pass. A new test stands up a copied recording the way 0.12.3 left it, relinks it (dry run first), checks the copy is gone and the document copy stays, then moves the folder and checks the warning and a second relink. The audio test now checks the recording isn't copied, and the video test serves frames from a video outside the library.
+- Documentation impact: `plugin/docs/setup.md`, `references/format.md`, `references/video.md`, `references/ingest.md`, the library README written by `init`, the `kf_source` tool description.
+
 ### 2026-12-03 - 0.12.3: a fresh install that works for Codex, and folder names you'll recognize
 
 Why: the owner's library folder was called `library`, and the coding agent's sidebar lists each project under its folder name with no way to rename it, so his library showed up as just "library". Tidying his folders led to a fresh install from GitHub into a throwaway home folder, the first since 0.6, which found that the Codex install had never worked on a new machine.

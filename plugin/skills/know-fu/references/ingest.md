@@ -6,7 +6,7 @@ Contents: what an ingest produces · what the library is for · what is worth ke
 
 When you finish, six things are true:
 
-1. The source is registered, with its original kept and its text extracted into units a citation can name.
+1. The source is registered, with its original kept or, for a recording, its place on the drive recorded, and its text extracted into units a citation can name.
 2. `source.md` maps the whole source: one heading per stretch, in order, each with a line saying what that stretch covers, and nothing left uncovered.
 3. Every idea in the source that is worth keeping has a home. It became a new principle, or it went into a principle the library already held, or it is a note under a principle. Nothing floats free.
 4. Each principle this source touched says, in its own file, why it holds, where it breaks, how well its logic stands up, what kind of support it has, and what this source brings to it.

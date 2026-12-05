@@ -16,14 +16,14 @@ knowledge/<domain>/<topic>/notes/<name>.md
 sources/<id>/source.md
 sources/<id>/text.txt, units.json         the extraction; never edit
 sources/<id>/captions.txt                 a fetched video's own captions, when the page had them; never edit
-sources/<id>/original/                    the file as added; never edit
+sources/<id>/original/                    a document as added, or a fetched video; never edit
 sources/<id>/pages/, frames/              page images; a video's screen map, filmstrips and opened frames (a cache)
 sources/<id>/exhibits/                    video frames kept because a claim relies on them
 ideas/<name>.md
 inbox/<date>-<name>.md
 ```
 
-The library's git history holds every Markdown file and the extracted text. `original/`, `pages/`, `frames/` and `exhibits/` are left out of git: they sit in the folder. `pages/` and `frames/` can be made again from the original; `exhibits/` can't once a video has moved, so it is never cleared.
+The library's git history holds every Markdown file and the extracted text. `original/`, `pages/`, `frames/` and `exhibits/` are left out of git: they sit in the folder. An audio or video file on the owner's drive isn't copied: the source page's `original` field holds its full path, and `sha256` proves which file it was. `pages/` and `frames/` can be made again from the original; `exhibits/` can't once a video has moved, so it is never cleared.
 
 A domain is a broad area (audio, trading). A topic is a subject inside it (mixing, mastering). A principle is an idea that explains several specific things, and a note holds the detail behind principles. Names are lower-case words joined by hyphens. Every note, idea and source needs a name no other one has, because a bare `[[name]]` link finds it anywhere in the library. A principle's name only has to be its own within its topic.
 

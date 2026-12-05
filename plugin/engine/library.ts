@@ -4,7 +4,7 @@
 //   knowledge/<domain>/<topic>/TOPIC.md
 //   knowledge/<domain>/<topic>/principles/<id>.md
 //   knowledge/<domain>/<topic>/notes/<slug>.md
-//   sources/<id>/source.md, text.txt, units.json, original/
+//   sources/<id>/source.md, text.txt, units.json, original/ (a document; a recording stays on the drive)
 //   ideas/<slug>.md
 //   inbox/<file>.md
 import path from 'node:path';
@@ -331,6 +331,13 @@ export function resolveLoc(source: Source, loc: string): [number, number] | null
   // A citation at the very end of a recording belongs to the last unit.
   if (last < 0 && source.units.length && b === (source.units.at(-1)!.end ?? -1)) last = source.units.length - 1;
   return first >= 0 && last >= 0 ? [first, last] : null;
+}
+
+/** Where a source's original file is recorded to be: inside its folder, or a full path on the owner's drive. */
+export function originalPath(source: Source): string {
+  const recorded = asText(source.fm.original);
+  if (!recorded) return '';
+  return path.isAbsolute(recorded) ? recorded : path.join(source.dir, recorded);
 }
 
 const textCache = new Map<string, string[]>();
