@@ -75,6 +75,15 @@ The seven rules that follow:
 
 Newest first. Each entry is the owner's decision unless it says otherwise.
 
+### 5 December 2026: pictures in notes and principles
+
+The owner asked for notes and principles to show images or frames that are particularly relevant to their point, "only in the situations where an image explains something that words can't", linked straight from the folder they're in, and loading when the library is opened in Obsidian. How it was built, the agent's choices:
+
+- **Only kept exhibits are shown.** The `frames/` and `pages/` folders are caches that can be cleared, so a link into them would break. "Keep" now takes a PDF page too, whole or cropped, because a figure in a book is the plainest case of a picture that words can't replace.
+- **A relative Markdown image, not Obsidian's `![[…]]`.** The relative link renders in Obsidian, in an editor's preview and on GitHub. Obsidian's embed works only in Obsidian and finds a file by its name alone, and frame names such as `t0012360.jpg` repeat from one video to the next, so it could show the wrong frame. The checker refuses it.
+- **The words still carry the point.** Recall carries text only, so the sentence beside a picture states the point with its citation, and the picture's brackets say what it shows. `kf_read` returns a note or principle with its pictures, so a reader that opens it sees them.
+- **Open the library folder as the vault.** The owner had opened `knowledge/` in Obsidian. Obsidian shows only files inside its vault, and the exhibits are in `sources/`, so the library's own folder has to be the vault.
+
 ### 5 December 2026: recordings stay on the drive, and notes keep their detail
 
 - **No second copy of a recording.** The owner keeps his course videos in his own folders, and the library's sources had grown to 13 GB copying them. A recording is now pointed at by its path and hash; transcripts, filmstrips, frames and exhibits stay in the library. Documents and videos fetched from a link are still kept, since a document's folder is often cleared and a fetched video has no other home.

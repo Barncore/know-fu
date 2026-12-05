@@ -89,6 +89,8 @@ Then write its record on the source page, under `## Exhibits`:
 
 Say each thing once. Text read off the screen word for word, such as a table or the notes on a chart, lives in the exhibit record. The principle or note states the idea, gives the few values it needs, and cites the moment. Copying a table into the record and a note makes two copies that drift apart when one is edited. Cite the moment as `[KEY 12:36 screen]`; `kf_read` with `view: "image"` at that time returns the kept frame. Keep the frames that carry a claim, not every frame you opened. There is no budget for exhibits: when a claim rests on the picture, cite the screen and keep that frame, and don't cite the speech in its place to save one.
 
+When the picture itself is the explanation, such as the shape of a sweep that a sentence can only approximate, show it in the note or principle too, with the line the keep reply gives (format guide, "Pictures"). Most kept frames are cited and not shown: a picture is shown only where a reader would understand the point less well without seeing it.
+
 ## Long recordings
 
 Past about forty minutes, or about two hundred filmstrip frames, one context holds the frames poorly. Split the recording by its own chapters across readers, as the ingest guide describes for a long book. Give each reader the whole transcript and its own span of frames, and keep the plan, the principles and the topic page for yourself.

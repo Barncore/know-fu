@@ -13,6 +13,7 @@ import {
   STANCES,
   SUPPORT_KINDS,
   backing,
+  imageFiles,
   parseEvidenceHead,
   sourceName,
   notePrinciples,
@@ -30,7 +31,7 @@ import {
   withoutCode,
 } from './library.ts';
 import type { Note, Doc, Library, Principle, Source, Topic } from './library.ts';
-import { SOURCE_KINDS, framesLooked, keptExhibits, screenTrack } from './sources.ts';
+import { SOURCE_KINDS, framesLooked, keptExhibits, keptPages, screenTrack } from './sources.ts';
 import { countWords, exists, formatTime, isSlug, parseTime, readText, slugify, squash, today, tokens, writeText } from './util.ts';
 
 export type Issue = { level: 'error' | 'warn'; code: string; file: string; line?: number; message: string };
@@ -188,6 +189,39 @@ function linkIssues(lib: Library, doc: Doc, fromTopic: string | undefined, zone:
       add({ level: 'warn', code: 'retired-link', line: link.line, message: `${shown} is retired (${asText(target.note.fm.retired_reason) || 'no reason given'})` });
     if (link.verb !== 'mentions' && !CONNECTION_VERBS.includes(link.verb))
       add({ level: 'warn', code: 'connection-verb', line: link.line, message: `"${link.verb}" isn't a connection verb. Start each Connections line with one of: ${CONNECTION_VERBS.join(', ')}.` });
+  }
+  imageIssues(lib, doc, add);
+}
+
+/**
+ * A picture in a page is a kept exhibit, linked by a relative path from the page's folder, so it shows in Obsidian,
+ * an editor's preview and on GitHub alike. The frames and pages folders are caches that can be cleared, and a frame's
+ * file name repeats from one video to the next, which is why "![[…]]" (found by file name, in Obsidian only) is refused.
+ */
+function imageIssues(lib: Library, doc: Doc, add: (i: Omit<Issue, 'file'>) => void) {
+  const how = 'Keep it with kf_source action "keep" and paste the line that action gives.';
+  for (const image of doc.images ?? []) {
+    const shown = image.wiki ? `![[${image.to}]]` : `![…](${image.to})`;
+    if (image.wiki) {
+      add({ level: 'error', code: 'image', line: image.line, message: `${shown} shows only in Obsidian, and a frame's file name repeats across sources. Write it as a Markdown image with a relative path, ![what it shows](../../../../sources/<id>/exhibits/<file>). ${how}` });
+      continue;
+    }
+    if (/^[a-z][a-z0-9+.-]*:/i.test(image.to) || path.isAbsolute(image.to)) {
+      add({ level: 'error', code: 'image', line: image.line, message: `${shown} isn't a path inside the library. A picture here is a kept exhibit, linked by a path relative to this page. ${how}` });
+      continue;
+    }
+    const file = imageFiles({ ...doc, images: [image] })[0];
+    const rel = path.relative(lib.root, file).replace(/\\/g, '/');
+    const place = /^sources\/[^/]+\/(exhibits|frames|pages)\/[^/]+$/.exec(rel)?.[1];
+    if (place !== 'exhibits') {
+      add({ level: 'error', code: 'image', line: image.line, message: place ? `${shown} is in ${place}/, a cache that can be cleared. ${how}` : `${shown} isn't a kept exhibit. A picture in the library is a frame or page kept in a source's exhibits folder. ${how}` });
+      continue;
+    }
+    if (!exists(file)) {
+      add({ level: 'error', code: 'image', line: image.line, message: `${shown} points at nothing: there is no ${rel}. ${how}` });
+      continue;
+    }
+    if (countWords(image.alt) < 3) add({ level: 'warn', code: 'image', line: image.line, message: `the picture ${path.basename(file)} has no description. Say in the brackets what it shows: a reader working from the text sees only that.` });
   }
 }
 
@@ -413,24 +447,36 @@ export function checkLibrary(root: string, options: { fix?: boolean } = {}): Rep
             add({ level: 'warn', code: 'frames', line: entry.line, message: `the map entry "${entry.title}" lists a frame at ${m[1]}, but no frame near that time was opened. Open it with kf_read view "image" or "screen", or take it off the line.` });
         }
       }
-      const kept = keptExhibits(source);
-      const block = section(source.sections, 'Exhibits');
-      const recorded: number[] = [];
-      for (const exhibit of block ? splitSections(block.raw, block.line + 1, 3) : []) {
-        const at = parseTime(exhibit.title.split(/\s+/)[0] ?? '');
-        if (at === null) {
-          add({ level: 'error', code: 'exhibit', line: exhibit.line, message: `the exhibit heading "${exhibit.title}" starts with no time. Write it as "### 12:36 What the frame shows".` });
-          continue;
-        }
+    }
+    // Kept frames and kept pages each have a record under "## Exhibits", headed by the moment or the page.
+    const kept = keptExhibits(source);
+    const pages = keptPages(source);
+    const block = section(source.sections, 'Exhibits');
+    const recorded: number[] = [];
+    const recordedPages: number[] = [];
+    for (const exhibit of block ? splitSections(block.raw, block.line + 1, 3) : []) {
+      const first = exhibit.title.split(/\s+/)[0] ?? '';
+      const page = /^p\.(\d+)$/.exec(first);
+      const at = page ? null : parseTime(first);
+      if (page) {
+        recordedPages.push(Number(page[1]));
+        if (!pages.includes(Number(page[1])))
+          add({ level: 'error', code: 'exhibit', line: exhibit.line, message: `the exhibit "${exhibit.title}" has no kept page. Keep it with kf_source action "keep", ref "${source.key}", loc "${first}".` });
+      } else if (at === null) {
+        add({ level: 'error', code: 'exhibit', line: exhibit.line, message: `the exhibit heading "${exhibit.title}" starts with no time or page. Write it as "### 12:36 What the frame shows" or "### p.112 What the figure shows".` });
+        continue;
+      } else {
         recorded.push(at);
         if (!kept.some(t => Math.abs(t - at) < 1))
           add({ level: 'error', code: 'exhibit', line: exhibit.line, message: `the exhibit "${exhibit.title}" has no kept frame. Keep it with kf_source action "keep", ref "${source.key}", loc "${formatTime(at)}".` });
-        if (countWords(exhibit.text) < 15) add({ level: 'warn', code: 'exhibit', line: exhibit.line, message: `the record under "${exhibit.title}" is nearly empty. Say what the frame shows, so a reader who never opens it still has its content.` });
       }
-      // A moment may have several kept files (the frame and its crops). One record covers the moment, so ask once.
-      for (const t of [...new Set(kept.map(Math.floor))])
-        if (!recorded.some(at => Math.abs(t - at) < 1)) add({ level: 'warn', code: 'exhibit', message: `a frame at ${formatTime(t)} was kept as an exhibit, but "## Exhibits" has no "### ${formatTime(t)} …" record for it` });
+      if (countWords(exhibit.text) < 15) add({ level: 'warn', code: 'exhibit', line: exhibit.line, message: `the record under "${exhibit.title}" is nearly empty. Say what it shows, so a reader who never opens it still has its content.` });
     }
+    // A moment may have several kept files (the frame and its crops). One record covers the moment, so ask once.
+    for (const t of [...new Set(kept.map(Math.floor))])
+      if (!recorded.some(at => Math.abs(t - at) < 1)) add({ level: 'warn', code: 'exhibit', message: `a frame at ${formatTime(t)} was kept as an exhibit, but "## Exhibits" has no "### ${formatTime(t)} …" record for it` });
+    for (const p of [...new Set(pages)])
+      if (!recordedPages.includes(p)) add({ level: 'warn', code: 'exhibit', message: `page ${p} was kept as an exhibit, but "## Exhibits" has no "### p.${p} …" record for it` });
 
     if (status !== 'compiled') continue;
     const todo = source.body.split('\n').findIndex(l => l.trim().startsWith('TODO:'));
@@ -606,6 +652,10 @@ export function commitLibrary(root: string, message: string, actor = (process.en
     const init = git(root, ['init', '-q']);
     if (init.status !== 0) return `not committed: git init failed (${(init.stderr || '').trim() || 'is git installed?'})`;
   }
+  // A library opened in Obsidian gets an .obsidian folder, at its root or in whichever folder was opened, whose layout
+  // file changes with every click. It isn't the library. The line matches the folder at any depth.
+  const ignore = path.join(root, '.gitignore');
+  if (exists(ignore) && !readText(ignore).split(/\r?\n/).includes('.obsidian/')) fs.appendFileSync(ignore, '.obsidian/\n');
   const line = `- ${today()} ${by ? `[${by}] ` : ''}${message.replace(/\s+/g, ' ').trim()}\n`;
   const log = path.join(root, 'log.md');
   fs.appendFileSync(log, exists(log) ? line : `# Library log\n\nOne line per change, oldest first.\n\n${line}`);

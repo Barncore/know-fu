@@ -28,6 +28,8 @@ export type Unit = {
 
 export type Link = { to: string; anchor: string; verb: string; reason: string; line: number };
 export type Cite = { key: string; loc: string; line: number; quote?: string; screen?: boolean };
+/** A picture shown in the page: `![alt](to)`, or with `wiki` set, an Obsidian-only `![[to]]`. */
+export type Image = { alt: string; to: string; line: number; wiki?: boolean };
 
 export type Doc = {
   file: string;
@@ -40,6 +42,7 @@ export type Doc = {
   hasFm: boolean;
   links: Link[];
   cites: Cite[];
+  images: Image[];
   words: number;
 };
 
@@ -123,6 +126,8 @@ export function withoutCode(text: string): string {
 }
 
 const WIKILINK = /\[\[([^\]|#\n]*)(?:#([^\]|\n]+))?(?:\|[^\]\n]*)?\]\]/g;
+/** `![alt](path)`, `![alt](<path with spaces>)` and `![alt](path "title")`. */
+const IMAGE = /!\[([^\]\n]*)\]\(\s*(?:<([^>\n]+)>|([^)\s]+))(?:\s+"[^"\n]*")?\s*\)/g;
 // [KEY p.12], [KEY p.12-15], [KEY s.3], [KEY 12:34], [KEY 1:02:03-1:05:00]
 // A time may end in " screen": [KEY 12:36 screen] cites what the picture showed at that moment, where
 // [KEY 12:36] cites what was said. The two are checked differently, since printed words aren't in a transcript.
@@ -152,15 +157,22 @@ export function splitSections(body: string, bodyLine: number, level = 2): Sectio
 
 export const section = (sections: Section[], title: string) => sections.find(s => s.title.toLowerCase() === title.toLowerCase());
 
-function scan(body: string, bodyLine: number): { links: Link[]; cites: Cite[] } {
+function scan(body: string, bodyLine: number): { links: Link[]; cites: Cite[]; images: Image[] } {
   const clean = withoutCode(body).split('\n');
   const links: Link[] = [];
   const cites: Cite[] = [];
+  const images: Image[] = [];
   let inConnections = false;
   clean.forEach((line, i) => {
     const n = bodyLine + i;
     if (line.startsWith('## ')) inConnections = /^##\s+connections\s*$/i.test(line);
+    for (const m of line.matchAll(IMAGE)) images.push({ alt: m[1].trim(), to: (m[2] ?? m[3]).trim(), line: n });
     for (const m of line.matchAll(WIKILINK)) {
+      // "![[…]]" shows a file in Obsidian alone; it is a picture to check, not a link to resolve.
+      if (line[(m.index ?? 0) - 1] === '!') {
+        images.push({ alt: '', to: m[1].trim(), line: n, wiki: true });
+        continue;
+      }
       let verb = 'mentions';
       let reason = '';
       if (inConnections) {
@@ -179,12 +191,25 @@ function scan(body: string, bodyLine: number): { links: Link[]; cites: Cite[] } 
       cites.push({ key: m[1], loc: m[2], line: n, ...(quote ? { quote } : {}), ...(m[3] ? { screen: true } : {}) });
     }
   });
-  return { links, cites };
+  return { links, cites, images };
+}
+
+/** The files a page's pictures point at, resolved from the page's own folder, as Obsidian and Markdown viewers do. */
+export function imageFiles(doc: Doc): string[] {
+  return (doc.images ?? [])
+    .filter(i => !i.wiki && !/^[a-z][a-z0-9+.-]*:/i.test(i.to))
+    .map(i => {
+      let to = i.to;
+      try {
+        to = decodeURI(to);
+      } catch {}
+      return path.resolve(path.dirname(doc.file), to);
+    });
 }
 
 function loadDoc(file: string, root: string): Doc {
   const parsed = parseFrontmatter(readText(file));
-  const { links, cites } = scan(parsed.body, parsed.bodyLine);
+  const { links, cites, images } = scan(parsed.body, parsed.bodyLine);
   return {
     file,
     rel: path.relative(root, file).replace(/\\/g, '/'),
@@ -195,6 +220,7 @@ function loadDoc(file: string, root: string): Doc {
     hasFm: parsed.has,
     links,
     cites,
+    images,
     words: countWords(parsed.body),
   };
 }

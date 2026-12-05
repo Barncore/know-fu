@@ -39,6 +39,7 @@ sources/*/pages/
 sources/*/frames/
 sources/*/exhibits/
 *.adding/
+.obsidian/
 `;
 
 export function initLibrary(folder: string, options: { noConfig?: boolean } = {}): string {
