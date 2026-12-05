@@ -6,6 +6,19 @@ Entries before 0.6.0 describe the earlier engine, and the files and tools they n
 
 ## Unreleased
 
+### 2026-12-05 - 0.13.0: pictures in notes and principles
+
+Why: the owner wants a note or principle to show a frame or figure where the picture explains something words can't, linked from the folder it's kept in, and visible when the library is opened in Obsidian. The decision is in the north star under 5 December.
+
+- **Showing a picture.** A note or principle shows a kept exhibit with a Markdown image link relative to the page, `![what it shows](../../../../sources/<id>/exhibits/<file>)`. Obsidian renders it when the library's own folder is the vault, and so do editor previews and GitHub. `kf_source` action "keep" now ends its reply with that line, ready to paste.
+- **PDF pages can be kept.** "keep" takes `loc` "p.112", with an optional `box` crop. The page is rendered at 150 dpi into `exhibits/p0112.png`, and a crop is cut by Poppler at the same resolution beside it (`p0112-c<box>.png`). Its record on the source page is headed `### p.112 What the figure shows`. Before this, "keep" refused a PDF because its page images could always be made again; a note can't link to a cache, though.
+- **The checker** errors on a picture from `frames/` or `pages/` (caches), a picture whose file is missing, a path outside the library, and Obsidian's own `![[…]]` embed, which works only in Obsidian and finds files by name when frame names repeat across videos. It warns when the brackets don't say what the picture shows. Exhibit records are now checked for every source, not only a video with a screen map, and a kept page with no record is asked about like a kept frame.
+- **The reading agent sees them.** `kf_read` on a note or principle returns its pictures with its text. `kf_recall` carries text only, so a loaded note with pictures ends with a line saying how many and how to see them.
+- **Obsidian's settings stay out of git.** `.obsidian/` is added to the library's `.gitignore` on the next commit, and new libraries start with it. The owner's library already had one under `knowledge/`.
+- What it no longer does: nothing removed.
+- Tests: 36 pass. The PDF test now keeps a page and a crop, checks the crop's size, records it, shows it in a note, reads the note back with the picture attached, and checks each refusal. On the owner's library, the line "keep" gives resolves from a real note's folder to the kept file for all 220 exhibits sampled, and the check has no errors.
+- Documentation impact: `references/format.md` (new "Pictures" section, exhibit records for pages, the checker's lists), `references/video.md`, `references/ingest.md`, `plugin/docs/setup.md` (new "Reading the library in Obsidian"), `plugin/docs/architecture.md`, the `kf_read` and `kf_source` tool descriptions.
+
 ### 2026-12-05 - 0.12.6: room for procedures and cases
 
 Why: after 0.12.5, eight notes in the owner's library were still over 2,000 words, and all eight were a `method` or a `case`. Another session had already read them and kept them whole, because a procedure with its decision points, or one worked case, is a single idea that runs long. A warning on every check would keep inviting an ingesting agent to cut them.

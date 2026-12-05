@@ -173,6 +173,33 @@ export function pdfPageImage(config: Config, pdf: string, page: number, outDir: 
   return target;
 }
 
+/**
+ * A page kept as an exhibit, at 150 dpi so a figure reads when it is shown in a note. A crop is cut by Poppler from
+ * the page at the same resolution, and is kept beside the whole page. `box` is in percent: left, top, width, height.
+ */
+export function pdfPageExhibit(config: Config, pdf: string, page: number, outDir: string, box?: [number, number, number, number], dpi = 150): string {
+  fs.mkdirSync(outDir, { recursive: true });
+  const exe = findPoppler(config, 'pdftoppm');
+  const render = (crop: string[]): Buffer => {
+    const run = spawnSync(exe, ['-png', '-r', String(dpi), '-f', String(page), '-l', String(page), ...crop, '-'], { input: fs.readFileSync(pdf), maxBuffer: 1 << 28, timeout: 120000 });
+    if (run.status !== 0 || !run.stdout.length) fail('EXTRACTION_FAILED', `pdftoppm couldn't render page ${page}: ${String(run.stderr ?? '').slice(0, 300)}`);
+    return run.stdout;
+  };
+  const stem = `p${String(page).padStart(4, '0')}`;
+  const whole = path.join(outDir, `${stem}.png`);
+  if (!exists(whole)) fs.writeFileSync(whole, render([]));
+  if (!box) return whole;
+  const target = path.join(outDir, `${stem}-c${box.map(v => Math.round(v * 10)).join('-')}.png`);
+  if (exists(target)) return target;
+  // A PNG holds its width and height at bytes 16 and 20.
+  const head = fs.readFileSync(whole);
+  const [width, height] = [head.readUInt32BE(16), head.readUInt32BE(20)];
+  const px = (percent: number, of: number) => Math.max(1, Math.round((percent / 100) * of));
+  const [x, y, w, h] = box;
+  fs.writeFileSync(target, render(['-x', String(Math.round((x / 100) * width)), '-y', String(Math.round((y / 100) * height)), '-W', String(px(w, width)), '-H', String(px(h, height))]));
+  return target;
+}
+
 // ---- text, Markdown, and anything pandoc can turn into Markdown ----
 
 function sectionUnits(markdown: string, extractor: string): Extracted {
