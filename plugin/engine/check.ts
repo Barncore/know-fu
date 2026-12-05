@@ -125,6 +125,50 @@ function nearText(source: Source, from: number, to: number): string {
   return squash(parts.join('\n'));
 }
 
+/**
+ * A recording's unit runs about two minutes, so a quotation found in the cited unit or one either side can still be
+ * minutes from the moment its citation names. Each transcript line is a sentence that starts with the time it was
+ * spoken, so the citation is held to the quoted sentences, give or take one: a quotation across three sentences may
+ * be cited at any of them. Returns null when it is, else the time of the sentence the words start in, or '' if
+ * that can't be told. On 5 December 2026 two quotes sitting before the wrong one of two neighbouring citations were
+ * found this way, after passing the checker and a fresh reader.
+ */
+function misplacedQuote(source: Source, range: [number, number], loc: string, parts: string[]): string | null {
+  const lines: { t: number; text: string }[] = [];
+  for (let i = Math.max(0, range[0] - 1); i <= Math.min(source.units.length - 1, range[1] + 1); i++)
+    for (const raw of unitText(source, i).split('\n')) {
+      const m = /^\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*(.*)$/.exec(raw);
+      if (m) lines.push({ t: parseTime(m[1])!, text: m[2] });
+      else if (lines.length && raw.trim()) lines[lines.length - 1].text += '\n' + raw;
+    }
+  if (!lines.length) return null;
+  // The words of every line run together, with where each line starts, so a quotation can cross from one to the next.
+  const starts: number[] = [];
+  let all = '';
+  for (const l of lines) {
+    starts.push(all.length);
+    all += squash(l.text);
+  }
+  const lineOf = (offset: number) => starts.findLastIndex(s => s <= offset);
+  const [from, to] = loc.split('-').map(t => parseTime(t)!);
+  const at = (t: number) => Math.max(0, lines.findLastIndex(l => l.t <= t));
+  const [c0, c1] = [at(from), at(to ?? from)];
+  let nearest: { t: number; d: number } | null = null;
+  for (let p = all.indexOf(parts[0]); p >= 0; p = all.indexOf(parts[0], p + 1)) {
+    let end = p + parts[0].length;
+    for (const part of parts.slice(1)) {
+      const q = all.indexOf(part, end);
+      if (q < 0) break;
+      end = q + part.length;
+    }
+    const [s, e] = [lineOf(p), lineOf(end - 1)];
+    if (s - 1 <= c1 && e + 1 >= c0) return null;
+    const d = Math.abs(lines[s].t - from);
+    if (!nearest || d < nearest.d) nearest = { t: lines[s].t, d };
+  }
+  return nearest ? formatTime(nearest.t) : '';
+}
+
 /** `lasting` is for knowledge pages: what they cite on a screen should be a kept frame, so a later reader can open it. */
 function citationIssues(lib: Library, doc: Doc, add: (i: Omit<Issue, 'file'>) => void, lasting = false): Set<string> {
   const used = new Set<string>();
@@ -172,6 +216,20 @@ function citationIssues(lib: Library, doc: Doc, add: (i: Omit<Issue, 'file'>) =>
           line: cite.line,
           message: `the words quoted before [${cite.key} ${cite.loc}] aren't in that part of the source. Quote the source's exact words, mark cuts with …, or drop the quotation marks and paraphrase. Quoted: "${cite.quote.slice(0, 90)}${cite.quote.length > 90 ? '…' : ''}"`,
         });
+      else if (parts.length && source.units[range[0]].kind === 'time') {
+        const said = misplacedQuote(source, range, cite.loc, parts);
+        if (said !== null) {
+          // When the citation stands for a passage, a range from its start to the quoted words keeps both.
+          const [from, to] = cite.loc.split('-');
+          const span = !said ? '' : parseTime(said)! > parseTime(to ?? from)! ? `${from}-${said}` : parseTime(said)! < parseTime(from)! ? `${said}-${to ?? from}` : '';
+          add({
+            level: 'error',
+            code: 'quote',
+            line: cite.line,
+            message: `the words quoted before [${cite.key} ${cite.loc}] are ${said ? `said at ${said}` : 'said elsewhere'}, more than a sentence from the moment cited, so the citation sends a reader to other words. Cite the sentence they start in${said ? `, [${cite.key} ${said}]` : ''}${span ? `, or a range that takes in both if the citation stands for the whole passage, [${cite.key} ${span}]` : ''}. Quoted: "${cite.quote.slice(0, 90)}${cite.quote.length > 90 ? '…' : ''}"`,
+          });
+        }
+      }
     }
   }
   return used;
@@ -679,25 +737,39 @@ function git(root: string, args: string[]) {
   return spawnSync('git', args, { cwd: root, encoding: 'utf8' });
 }
 
-export function commitLibrary(root: string, message: string, actor = (process.env.KB_ACTOR ?? '').trim().toLowerCase()): string {
+/**
+ * Records a change in log.md and commits it. A check's commit takes the whole library, because what it commits is
+ * what the checker just passed. A tool that changes files on its own (registration, relink) passes `only`, the paths
+ * it wrote, so a chapter still being written elsewhere in the library isn't committed under its message: on 4
+ * December 2026 a background registration committed a whole unchecked chapter as "source: registered".
+ */
+export function commitLibrary(root: string, message: string, only?: string[], actor = (process.env.KB_ACTOR ?? '').trim().toLowerCase()): string {
   // Every agent commits under the owner's git identity, so the log line and the commit say which agent it was.
   const by = /^[a-z][a-z0-9-]{0,20}$/.test(actor) ? actor : '';
+  let fresh = false;
   if (!exists(path.join(root, '.git'))) {
     const init = git(root, ['init', '-q']);
     if (init.status !== 0) return `not committed: git init failed (${(init.stderr || '').trim() || 'is git installed?'})`;
-  }
+    fresh = true;
+  } else if (git(root, ['rev-parse', '--verify', '-q', 'HEAD']).status !== 0) fresh = true; // initialised, never committed
+  const touched = ['log.md'];
   // A library opened in Obsidian gets an .obsidian folder, at its root or in whichever folder was opened, whose layout
   // file changes with every click. It isn't the library. The line matches the folder at any depth.
   const ignore = path.join(root, '.gitignore');
-  if (exists(ignore) && !readText(ignore).split(/\r?\n/).includes('.obsidian/')) fs.appendFileSync(ignore, '.obsidian/\n');
+  if (exists(ignore) && !readText(ignore).split(/\r?\n/).includes('.obsidian/')) {
+    fs.appendFileSync(ignore, '.obsidian/\n');
+    touched.push('.gitignore');
+  }
   const line = `- ${today()} ${by ? `[${by}] ` : ''}${message.replace(/\s+/g, ' ').trim()}\n`;
   const log = path.join(root, 'log.md');
   fs.appendFileSync(log, exists(log) ? line : `# Library log\n\nOne line per change, oldest first.\n\n${line}`);
-  git(root, ['add', '-A']);
-  const commit = git(root, ['commit', '-q', '-m', message, ...(by ? ['-m', `Written by: ${by}`] : [])]);
+  // A library's first commit takes everything in it, whoever makes it.
+  const paths = only && !fresh ? [...only, ...touched] : null;
+  git(root, ['add', '-A', ...(paths ? ['--', ...paths] : [])]);
+  const commit = git(root, ['commit', '-q', '-m', message, ...(by ? ['-m', `Written by: ${by}`] : []), ...(paths ? ['--only', '--', ...paths] : [])]);
   if (commit.status !== 0) {
     const text = `${commit.stdout}${commit.stderr}`.trim();
-    return /nothing to commit/i.test(text) ? 'nothing to commit' : `not committed: ${text.slice(0, 300)}`;
+    return /nothing to commit|no changes added/i.test(text) ? 'nothing to commit' : `not committed: ${text.slice(0, 300)}`;
   }
   return `committed ${git(root, ['rev-parse', '--short', 'HEAD']).stdout.trim()}`;
 }

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { checkLibrary } from '../plugin/engine/check.ts';
 import { parseFrontmatter, formatFrontmatter } from '../plugin/engine/frontmatter.ts';
 import { loadLibrary, resolveLoc } from '../plugin/engine/library.ts';
@@ -92,6 +93,118 @@ test('a recording stays on the drive: relink frees an old copy, and finds a reco
     assert.doesNotMatch(again, /library copy deleted/);
     assert.equal(loadLibrary(fx.root).sources.find(s => s.key === 'ATK')!.fm.original, path.join(moved, 'course', 'talk.mp3'));
     assert.ok(!codes(checkLibrary(fx.root).warnings).includes('original'));
+  } finally {
+    fx.cleanup();
+  }
+});
+
+/** Commits in a test library need a name to commit under, whatever this machine's git setup. */
+function testIdentity(): () => void {
+  const keys = ['GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL'];
+  const before = keys.map(k => process.env[k]);
+  for (const k of keys) process.env[k] = k.endsWith('NAME') ? 'Know Fu test' : 'test@example.invalid';
+  return () => keys.forEach((k, i) => (before[i] === undefined ? delete process.env[k] : (process.env[k] = before[i])));
+}
+
+test('registration and relink commit only the files they changed, never other work in the library', async () => {
+  const fx = await builtLibrary();
+  const restore = testIdentity();
+  try {
+    const git = (...args: string[]) => spawnSync('git', args, { cwd: fx.root, encoding: 'utf8' }).stdout;
+    const committed = () => git('show', '--name-only', '--format=', 'HEAD').split('\n').filter(Boolean);
+    // builtLibrary leaves the topic, its principles and notes and the compiled source pages uncommitted: a chapter
+    // still being written while another source is registered, as in the 4 December course ingest.
+    const third = write(fx.dir, 'kiln-notes.md', 'Letters on firing a small kiln, long enough to be registered as a source of its own in this test.\n');
+    const added = (await runTool('kf_source', { action: 'add', file: third, title: 'Kiln notes', authors: ['Mara Venn'], key: 'KLT' })).text;
+    assert.match(added, /Registration committed [0-9a-f]{7}/);
+    const files = committed();
+    assert.ok(files.length > 1 && files.every(f => f.startsWith('sources/venn-kiln-notes/') || f === 'log.md'), `the registration commit holds: ${files.join(', ')}`);
+    assert.match(git('log', '-1', '--format=%s'), /^source: registered KLT/);
+    const waiting = git('status', '--porcelain');
+    assert.match(waiting, /knowledge\//, 'the chapter waits for its own check and commit');
+    assert.match(waiting, /sources\/carrow-against-the-long-hold\/source\.md/);
+    // Relink changes one source page, and commits that page alone.
+    const talk = loadLibrary(fx.root).sources.find(s => s.key === 'ATK')!;
+    const recording = write(fx.dir, path.join('videos', 'talk.mp3'), 'not really audio, but the hash is what counts');
+    const page = path.join(talk.dir, 'source.md');
+    fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace(/^sha256:.*$/m, `sha256: ${fileSha(recording)}`).replace(/^original:.*$/m, 'original: original/talk.mp3'));
+    assert.match((await runTool('kf_source', { action: 'relink', file: path.join(fx.dir, 'videos') })).text, /Relinked 1 source/);
+    assert.deepEqual(committed().sort(), ['log.md', 'sources/carrow-against-the-long-hold/source.md']);
+    assert.match(git('status', '--porcelain'), /knowledge\//);
+    // The chapter's own commit takes everything, because it commits what the checker just passed.
+    assert.match((await runTool('kf_check', { commit: 'ingest: the fixture chapter' })).text, /committed [0-9a-f]{7}/);
+    assert.equal(git('status', '--porcelain').trim(), '');
+  } finally {
+    restore();
+    fx.cleanup();
+  }
+});
+
+test('registration works on a bare library: no sources folder, no commits yet, an empty key, reservations left by a dead registration', async () => {
+  const fx = freshLibrary();
+  const restore = testIdentity();
+  try {
+    const git = (...args: string[]) => spawnSync('git', args, { cwd: fx.root, encoding: 'utf8' }).stdout;
+    // A folder made by hand, not by init: git set up but never committed, and no sources/ yet.
+    fs.rmSync(path.join(fx.root, 'sources'), { recursive: true, force: true });
+    fs.rmSync(path.join(fx.root, '.git'), { recursive: true, force: true });
+    git('init', '-q');
+    const log = write(fx.dir, 'firing-log.md', 'A season of firing logs, long enough to be registered as a source of its own in this test.\n');
+    const adding = path.join(fx.root, '.knowfu', 'adding');
+    fs.mkdirSync(adding, { recursive: true });
+    // Left by registrations that stopped: one whose process has exited, one older than any registration runs.
+    const gone = spawnSync(process.execPath, ['-e', '0']).pid;
+    write(adding, 'id-firing-log.reserved', JSON.stringify({ pid: gone, started: new Date().toISOString() }));
+    write(adding, `sha-${fileSha(log).slice(0, 16)}.reserved`, JSON.stringify({ pid: process.pid, started: '2026-01-01T00:00:00.000Z' }));
+    // One being written this moment: the file exists before what it says, so it counts as held.
+    write(adding, 'id-kiln-diary.reserved', '');
+    const added = (await runTool('kf_source', { action: 'add', file: log, title: 'Firing log', key: '' })).text;
+    assert.match(added, /Registration committed [0-9a-f]{7}/);
+    assert.ok(fs.existsSync(path.join(fx.root, 'sources', 'firing-log', 'source.md')));
+    assert.match(loadLibrary(fx.root).sources[0].key, /^[A-Z][A-Z0-9]+$/, 'an empty key is derived from the title');
+    // A library's first commit takes everything in it, even when a registration makes it.
+    assert.equal(git('status', '--porcelain').trim(), '');
+    assert.match(git('ls-files'), /README\.md/);
+    const diary = write(fx.dir, 'kiln-diary.md', 'A diary kept beside the kiln, long enough to be registered as a source of its own in this test.\n');
+    await assert.rejects(runTool('kf_source', { action: 'add', file: diary, title: 'Kiln diary', id: 'kiln-diary' }), /already being added[\s\S]*delete .*id-kiln-diary\.reserved/);
+    assert.deepEqual(fs.readdirSync(adding), ['id-kiln-diary.reserved'], 'stale reservations are cleared, and the held one is left alone');
+  } finally {
+    restore();
+    fx.cleanup();
+  }
+});
+
+test('a quote cited at a time is checked against the sentence the citation names', async () => {
+  const fx = await builtLibrary();
+  try {
+    const talk = loadLibrary(fx.root).sources.find(s => s.key === 'ATK')!;
+    const page = path.join(talk.dir, 'source.md');
+    const before = fs.readFileSync(page, 'utf8');
+    const quoteErrors = () => checkLibrary(fx.root).errors.filter(e => e.code === 'quote');
+    // The talk's transcript has three lines, starting 0:01, 1:10 and 2:30. These words are in the first, two
+    // sentences before the one cited. Before 0.15 this passed, because they are in the unit beside the cited one.
+    fs.writeFileSync(page, before + '\nThe talk\'s complaint: "a forty minute hold flattens the ash runs" [2:30].\n');
+    const wrong = quoteErrors();
+    assert.equal(wrong.length, 1);
+    assert.match(wrong[0].message, /said at 0:01[\s\S]*\[ATK 0:01\][\s\S]*whole passage, \[ATK 0:01-2:30\]/);
+    // Either fix passes.
+    for (const at of ['0:01', '0:01-2:30']) {
+      fs.writeFileSync(page, before + `\nThe talk's complaint: "a forty minute hold flattens the ash runs" [${at}].\n`);
+      assert.deepEqual(quoteErrors(), [], `cited at ${at}`);
+    }
+    // The sentence it is in, or the one either side, passes.
+    for (const at of ['1:10', '0:01', '2:30']) {
+      fs.writeFileSync(page, before + `\nThe talk's rule: "I stop stoking the moment cone 9 is flat at the front" [${at}].\n`);
+      assert.deepEqual(quoteErrors(), [], `cited at ${at}`);
+    }
+    // A quotation across two sentences may be cited at either of them.
+    for (const at of ['1:10', '2:30']) {
+      fs.writeFileSync(page, before + `\nIt ends: "accept an uneven chamber as part of the work. Place the glazes that need more heat near the firebox" [${at}].\n`);
+      assert.deepEqual(quoteErrors(), [], `cited at ${at}`);
+    }
+    // Words the source never says are still refused as before.
+    fs.writeFileSync(page, before + '\nThe talk\'s rule: "I stop stoking the moment cone 10 is flat at the back" [1:10].\n');
+    assert.match(quoteErrors()[0].message, /aren't in that part of the source/);
   } finally {
     fx.cleanup();
   }

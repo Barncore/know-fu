@@ -16,6 +16,8 @@ Start with `docs/NORTH_STAR.md` before you change the architecture, ingestion or
 
 The owner's library is never in this repository. It is a separate folder named in `~/.know-fu/config.json`.
 
+A working checkout also holds large ignored folders, such as `node_modules`, test libraries and media, and a recursive search from the root can run for minutes and print files that aren't the project's. Search tracked files with `git grep`, or point a search at `plugin test scripts docs`.
+
 ## Installing
 
 Follow `plugin/docs/setup.md`. Ask the owner where the library should live before creating it, and keep choices they already made.

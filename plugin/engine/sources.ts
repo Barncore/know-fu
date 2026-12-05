@@ -66,7 +66,104 @@ function deriveKey(title: string, taken: Set<string>): string {
 
 export const SOURCE_KINDS = ['book', 'paper', 'article', 'video', 'audio', 'course', 'transcript', 'notes', 'other'];
 
+/**
+ * A registration in progress holds a reservation for its id, for its file's hash and, for a link, for the video, so
+ * a second registration of the same thing stops at once instead of transcribing (and paying for) it again. Each is
+ * a file under .knowfu/adding that names the process holding it, so one left by a process that died is cleared.
+ */
+function reserve(config: Config, name: string, what: string): () => void {
+  const dir = path.join(config.library, '.knowfu', 'adding');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${name}.reserved`);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.writeFileSync(file, JSON.stringify({ pid: process.pid, started: new Date().toISOString(), what }), { flag: 'wx' });
+      return () => fs.rmSync(file, { force: true });
+    } catch (error: any) {
+      if (error?.code !== 'EEXIST') throw error;
+      if (attempt < 2 && stale(file)) {
+        fs.rmSync(file, { force: true });
+        continue;
+      }
+      let started = 'a moment ago';
+      try {
+        started = JSON.parse(readText(file)).started ?? started;
+      } catch {}
+      fail('EXISTS', `${what} is already being added, by a registration that started ${started}. Wait for it to finish. If no registration is running, delete ${file} and add it again.`);
+    }
+  }
+}
+
+/** Longer than any registration runs. A process id can be reused, so a live process alone doesn't prove a reservation is held. */
+const RESERVATION_HOURS = 6;
+
+/**
+ * A reservation whose process has gone, or that is older than any registration runs, is left over. One that can't be
+ * read yet is being written: the file exists a moment before its contents do.
+ */
+function stale(file: string): boolean {
+  let holder: { pid?: number; started?: string };
+  try {
+    holder = JSON.parse(readText(file));
+  } catch {
+    const made = fs.statSync(file, { throwIfNoEntry: false });
+    return !made || Date.now() - made.mtimeMs > 60_000;
+  }
+  const started = Date.parse(holder.started ?? '');
+  if (!holder.pid || !Number.isFinite(started)) return true;
+  return !alive(holder.pid) || Date.now() - started > RESERVATION_HOURS * 3_600_000;
+}
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error: any) {
+    return error?.code === 'EPERM';
+  }
+}
+
+/** What finishSource needs: the extraction, built in a folder outside sources/, and the facts the source page records. */
+export type Prepared = {
+  options: AddOptions;
+  staging: string;
+  id: string;
+  title: string;
+  kind: string;
+  file: string;
+  sha: string;
+  copied: boolean;
+  units: ReturnType<typeof assemble>['units'];
+  extracted: Awaited<ReturnType<typeof extract>>;
+  frames: number;
+  sheets: number;
+  fetched: { dir: string; captions?: string } | null;
+  release: () => void;
+};
+
+/** Registers a source: prepareSource, then finishSource. A caller that shares the library holds its write lock for finishSource only. */
 export async function addSource(config: Config, options: AddOptions) {
+  return finishSource(config, await prepareSource(config, options));
+}
+
+/**
+ * The slow part of registering: fetching a link, transcribing, mapping a video's screen, extracting a document. It
+ * writes only into .knowfu, so it runs without the library's write lock, and other work (a check, keeping an
+ * exhibit, another registration) goes on meanwhile. Before 0.15 the lock was held throughout, a minute or more
+ * per recording, and parallel registrations failed with BUSY.
+ */
+export async function prepareSource(config: Config, options: AddOptions): Promise<Prepared> {
+  const releases: (() => void)[] = [];
+  const release = () => releases.splice(0).forEach(r => r());
+  try {
+    return await prepare(config, options, releases, release);
+  } catch (error) {
+    release();
+    throw error;
+  }
+}
+
+async function prepare(config: Config, options: AddOptions, releases: (() => void)[], release: () => void): Promise<Prepared> {
   const lib = loadLibrary(config.library);
   // A link is fetched first, and from there on it is a file like any other.
   let fetched: { dir: string; captions?: string } | null = null;
@@ -75,6 +172,7 @@ export async function addSource(config: Config, options: AddOptions) {
     const info = linkInfo(config, link, options.ytdlp);
     const had = lib.sources.find(s => [link, info.url].includes(asText(s.fm.url)));
     if (had) fail('EXISTS', `This link is already in the library as ${had.id} (${had.key}).`);
+    releases.push(reserve(config, `link-${slugify(info.id) || 'video'}`, `The video at ${info.url}`));
     // Ask about the money before fetching anything, from the length the page reports.
     const t = config.transcription;
     if (!t?.endpoint || !t.model) fail('NOT_CONFIGURED', 'A video link is transcribed after it is fetched, and no transcription API is set. Add a "transcription" block to ~/.know-fu/config.json (the setup guide has a worked example).');
@@ -98,59 +196,88 @@ export async function addSource(config: Config, options: AddOptions) {
   // The folder name comes from the author and the title up to any subtitle, so it stays short enough to type in a link.
   const id = options.id ? options.id : slugify(`${surname} ${title.split(/[:—–(]/)[0]}`).split('-').slice(0, 7).join('-');
   if (!isSlug(id)) fail('INVALID', `A source id is lower-case words joined by hyphens; got "${id}".`);
-  const taken = new Set([...lib.notes.map(a => a.slug), ...lib.ideas.map(i => i.slug), ...lib.sources.map(s => s.id)]);
-  if (taken.has(id)) fail('EXISTS', `"${id}" is already used in this library. Pass a different id, or see the existing source with kf_read.`);
   const sha = fileSha(file);
-  const same = lib.sources.find(s => asText(s.fm.sha256) === sha);
-  if (same) fail('EXISTS', `This exact file is already in the library as ${same.id} (${same.key}).`);
-  const keys = new Set(lib.sources.map(s => s.key));
-  const key = options.key ? options.key.toUpperCase() : deriveKey(title, keys);
-  if (!/^[A-Z][A-Z0-9]{1,11}$/.test(key)) fail('INVALID', `A citation key is 2 to 12 capitals and digits starting with a letter; got "${key}".`);
-  if (keys.has(key)) fail('EXISTS', `The citation key ${key} is already used by another source. Pass a different key.`);
+  // Checked now so a mistake costs nothing, and again in finishSource, where it counts.
+  settled(lib, { id, sha, key: options.key });
   const kind = options.kind ?? (isMedia(file) ? (isVideo(file) ? 'video' : 'audio') : /\.(srt|vtt)$/i.test(file) ? 'transcript' : 'book');
   if (!SOURCE_KINDS.includes(kind)) fail('INVALID', `kind is one of ${SOURCE_KINDS.join(', ')}; got "${kind}".`);
+  releases.push(reserve(config, `id-${id}`, `A source named "${id}"`));
+  releases.push(reserve(config, `sha-${sha.slice(0, 16)}`, `This file (${path.basename(file)})`));
 
-  const dir = path.join(config.library, 'sources', id);
-  // Build in a sibling folder and rename at the end, so a failed extraction never leaves half a source behind.
-  const staging = dir + '.adding';
+  // Built outside sources/ and moved in at the end, so a failed extraction never leaves half a source behind, and a
+  // check that runs meanwhile sees nothing unfinished.
+  const staging = path.join(config.library, '.knowfu', 'adding', id);
   fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(staging, { recursive: true });
+  releases.push(() => fs.rmSync(staging, { recursive: true, force: true }));
+  // The caller's own terms go first: if a provider takes only so many, those are the ones named for this recording.
+  const terms = isMedia(file) ? [...(options.terms ?? []), ...(options.topic ? topicTerms(lib, options.topic) : [])] : [];
+  const extracted = await extract(config, file, { workDir: path.join(config.library, '.knowfu', 'transcribe', sha.slice(0, 16)), maxCost: options.max_cost, fetcher: options.fetcher, terms });
+  if (!extracted.units.length) fail('EXTRACTION_FAILED', `No text came out of ${file}.`);
+  const { text, units } = assemble(extracted);
+  writeText(path.join(staging, 'text.txt'), text);
+  writeJson(path.join(staging, 'units.json'), units);
+  // A recording on the owner's drive stays where it is: the library records where, and the hash proves which
+  // file it was. Copying it doubled the space every video took. A document is small and its folder is often
+  // cleared after ingest, so it is copied. A fetched video has no other home, so it is kept.
+  const copied = !!fetched || !isMedia(file);
+  if (copied) {
+    fs.mkdirSync(path.join(staging, 'original'), { recursive: true });
+    fs.copyFileSync(file, path.join(staging, 'original', path.basename(file)));
+  }
+  if (fetched?.captions) {
+    // The page's own captions are a second hearing of the same words, made by someone else's model or by a person.
+    const cues = captionCues(readText(fetched.captions));
+    if (cues.length) {
+      writeText(path.join(staging, 'captions.txt'), assemble(timeUnits(cues, 'page captions')).text);
+      extracted.notes.push("The page's own captions are saved beside the transcript as captions.txt. Where a word in the transcript is in doubt, read the same minute there.");
+    }
+  }
+  let frames = 0;
+  let sheets = 0;
+  if (isVideo(file)) {
+    try {
+      const track = mapScreen(config, file, path.join(staging, 'frames'));
+      frames = track.candidates.length;
+      sheets = track.sheets.length;
+    } catch (error: any) {
+      // The transcript is still worth having when the picture can't be mapped; frames can be asked for by time.
+      extracted.notes.push(`The screen map wasn't made (${String(error?.message ?? error).slice(0, 200)}), so there are no filmstrips for this recording.`);
+    }
+  }
+  return { options, staging, id, title, kind, file, sha, copied, units, extracted, frames, sheets, fetched, release };
+}
+
+/** Refuses an id, a file or a key the library already holds. */
+function settled(lib: Library, want: { id: string; sha: string; key?: string }) {
+  const taken = new Set([...lib.notes.map(a => a.slug), ...lib.ideas.map(i => i.slug), ...lib.sources.map(s => s.id)]);
+  if (taken.has(want.id)) fail('EXISTS', `"${want.id}" is already used in this library. Pass a different id, or see the existing source with kf_read.`);
+  const same = lib.sources.find(s => asText(s.fm.sha256) === want.sha);
+  if (same) fail('EXISTS', `This exact file is already in the library as ${same.id} (${same.key}).`);
+  // No key, or an empty one, means the key is derived from the title when the source moves in.
+  if (!want.key) return;
+  const key = want.key.toUpperCase();
+  if (!/^[A-Z][A-Z0-9]{1,11}$/.test(key)) fail('INVALID', `A citation key is 2 to 12 capitals and digits starting with a letter; got "${want.key}".`);
+  if (lib.sources.some(s => s.key === key)) fail('EXISTS', `The citation key ${key} is already used by another source. Pass a different key.`);
+}
+
+/** Drops a prepared source that won't be finished. A transcription stays saved, so registering it again costs nothing. */
+export function abandonSource(prepared: Prepared) {
+  prepared.release();
+}
+
+/**
+ * Moves a prepared source into the library: settles its key against the library as it is now (a registration that
+ * finished meanwhile may have taken the one this title derives), writes its page and moves its folder in. Fast,
+ * so a caller that shares the library holds the write lock for this part only.
+ */
+export function finishSource(config: Config, prepared: Prepared) {
+  const { options, staging, id, title, kind, file, sha, copied, units, extracted, frames, sheets, fetched } = prepared;
   try {
-    // The caller's own terms go first: if a provider takes only so many, those are the ones named for this recording.
-    const terms = isMedia(file) ? [...(options.terms ?? []), ...(options.topic ? topicTerms(lib, options.topic) : [])] : [];
-    const extracted = await extract(config, file, { workDir: path.join(config.library, '.knowfu', 'transcribe', sha.slice(0, 16)), maxCost: options.max_cost, fetcher: options.fetcher, terms });
-    if (!extracted.units.length) fail('EXTRACTION_FAILED', `No text came out of ${file}.`);
-    const { text, units } = assemble(extracted);
-    writeText(path.join(staging, 'text.txt'), text);
-    writeJson(path.join(staging, 'units.json'), units);
-    // A recording on the owner's drive stays where it is: the library records where, and the hash proves which
-    // file it was. Copying it doubled the space every video took. A document is small and its folder is often
-    // cleared after ingest, so it is copied. A fetched video has no other home, so it is kept.
-    const copied = !!fetched || !isMedia(file);
-    if (copied) {
-      fs.mkdirSync(path.join(staging, 'original'), { recursive: true });
-      fs.copyFileSync(file, path.join(staging, 'original', path.basename(file)));
-    }
-    if (fetched?.captions) {
-      // The page's own captions are a second hearing of the same words, made by someone else's model or by a person.
-      const cues = captionCues(readText(fetched.captions));
-      if (cues.length) {
-        writeText(path.join(staging, 'captions.txt'), assemble(timeUnits(cues, 'page captions')).text);
-        extracted.notes.push("The page's own captions are saved beside the transcript as captions.txt. Where a word in the transcript is in doubt, read the same minute there.");
-      }
-    }
-    let frames = 0;
-    let sheets = 0;
-    if (isVideo(file)) {
-      try {
-        const track = mapScreen(config, file, path.join(staging, 'frames'));
-        frames = track.candidates.length;
-        sheets = track.sheets.length;
-      } catch (error: any) {
-        // The transcript is still worth having when the picture can't be mapped; frames can be asked for by time.
-        extracted.notes.push(`The screen map wasn't made (${String(error?.message ?? error).slice(0, 200)}), so there are no filmstrips for this recording.`);
-      }
-    }
+    const lib = loadLibrary(config.library);
+    settled(lib, { id, sha, key: options.key });
+    const key = options.key ? options.key.toUpperCase() : deriveKey(title, new Set(lib.sources.map(s => s.key)));
+    const dir = path.join(config.library, 'sources', id);
     const words = units.reduce((sum, u) => sum + u.words, 0);
     const noun = units[0].kind === 'page' ? 'pages' : units[0].kind === 'section' ? 'sections' : 'time units';
     const flagged = (flag: string) => units.filter(u => u.flags.includes(flag)).map(u => u.loc);
@@ -191,8 +318,13 @@ export async function addSource(config: Config, options: AddOptions) {
       '',
     ].join('\n');
     writeText(path.join(staging, 'source.md'), fm + '\n' + body);
+    // A version before 0.15 built a source beside its own folder, and one that stopped left that behind. Cleared
+    // here, under the write lock, because a 0.14 registration holds the lock for as long as its folder exists.
+    fs.rmSync(path.join(config.library, 'sources', id + '.adding'), { recursive: true, force: true });
+    fs.mkdirSync(path.dirname(dir), { recursive: true });
     fs.renameSync(staging, dir);
     if (fetched) fs.rmSync(fetched.dir, { recursive: true, force: true });
+    prepared.release();
     return {
       id,
       key,
@@ -212,7 +344,7 @@ export async function addSource(config: Config, options: AddOptions) {
       cite_as: `[${key} ${units[0].loc}]`,
     };
   } catch (error) {
-    fs.rmSync(staging, { recursive: true, force: true });
+    prepared.release();
     throw error;
   }
 }
