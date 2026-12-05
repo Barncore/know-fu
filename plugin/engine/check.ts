@@ -71,7 +71,7 @@ const SHAPES: Record<string, Shape> = {
   inbox: { required: ['type', 'title', 'date'], optional: ['from', 'topic'], lists: [], enums: {} },
 };
 
-const LIMITS = { noteMin: 80, noteMax: 2000, summaryMax: 60, topicTokens: 5000, principlesMax: 40 };
+const LIMITS = { noteMin: 80, noteMax: 2000, noteMaxLong: 4000, summaryMax: 60, topicTokens: 5000, principlesMax: 40 };
 
 export type Report = {
   errors: Issue[];
@@ -330,7 +330,15 @@ export function checkLibrary(root: string, options: { fix?: boolean } = {}): Rep
     if (countWords(summary) > LIMITS.summaryMax) add({ level: 'warn', code: 'summary', message: `the summary runs ${countWords(summary)} words; a reader decides from it whether to open the note, so keep it under ${LIMITS.summaryMax}` });
     if (note.words < LIMITS.noteMin) add({ level: 'warn', code: 'size', message: `${note.words} words. Too thin to stand alone: fold it into the note it belongs with.` });
     // The number asks where the idea's boundary is. It never asks for fewer words: the explanation is what a note is for.
-    if (note.words > LIMITS.noteMax) add({ level: 'warn', code: 'size', message: `${note.words} words. Past ${LIMITS.noteMax.toLocaleString('en')} a note usually holds more than one idea: split it into notes a reader would look up separately, each keeping its full explanation. Never shorten the explanation to get under the number.` });
+    // A procedure with its decision points, or one worked case, is a single idea that runs long, so it gets more room.
+    const long = ['method', 'case'].includes(asText(note.fm.kind));
+    const max = long ? LIMITS.noteMaxLong : LIMITS.noteMax;
+    if (note.words > max)
+      add({
+        level: 'warn',
+        code: 'size',
+        message: `${note.words} words. Past ${max.toLocaleString('en')} ${long ? `even a ${asText(note.fm.kind)} usually holds more than one` : 'a note usually holds more than one idea'}: split it into notes a reader would look up separately, each keeping its full explanation. Cutting is right only for text that isn't explanation: a point made twice, background any capable model knows, the source's story retold. Never shorten the reasoning, steps, numbers, exceptions or cases to get under the number.`,
+      });
     const words = new Set(
       asText(note.fm.title)
         .toLowerCase()

@@ -6,6 +6,17 @@ Entries before 0.6.0 describe the earlier engine, and the files and tools they n
 
 ## Unreleased
 
+### 2026-12-05 - 0.12.6: room for procedures and cases
+
+Why: after 0.12.5, eight notes in the owner's library were still over 2,000 words, and all eight were a `method` or a `case`. Another session had already read them and kept them whole, because a procedure with its decision points, or one worked case, is a single idea that runs long. A warning on every check would keep inviting an ingesting agent to cut them.
+
+- **A `method` or a `case` note is asked about past 4,000 words**, other kinds past 2,000. The longest in the owner's library is 3,508.
+- **`kf_recall` defaults to 10,000 tokens**, up from 8,000. Notes in the owner's library run about 1.44 tokens a word. The first note always loads whole, and the budget decides what comes beside it: at 8,000 a 3,500-word method (about 4,900 tokens) loaded alone, and at 10,000 a typical note (about 1,050) loads beside it.
+- **The size warning says what may be cut.** Text that isn't explanation (a point made twice, background any capable model knows, the source's story retold) may go at any length. The reasoning, steps, numbers, exceptions and cases are never shortened to get under the number. The ingest guide says the same, and notes that repeats are common after a second source is merged into a note.
+- What it no longer does: nothing removed. A recall at the default returns up to a quarter more text.
+- Tests: 36 pass. The note-size test now covers both limits and checks that the default budget loads a 3,400-word method with a 700-word case beside it, where 8,000 loaded the method alone. On the owner's library the eight size warnings are gone.
+- Documentation impact: `references/ingest.md`, `references/format.md`, `references/use.md`, the `kf_recall` tool description, `docs/NORTH_STAR.md`.
+
 ### 2026-12-05 - 0.12.5: notes may run to 2,000 words, with no pressure to compress
 
 Why: the owner wants notes to hold the full detail behind the principles, and doesn't want explanations squeezed to fit a word count. His library already had 19 notes over the old 1,500-word mark, the longest 3,508. The decision is in the north star under 5 December.
