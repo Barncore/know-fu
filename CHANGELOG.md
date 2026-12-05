@@ -6,6 +6,17 @@ Entries before 0.6.0 describe the earlier engine, and the files and tools they n
 
 ## Unreleased
 
+### 2026-12-05 - 0.12.5: notes may run to 2,000 words, with no pressure to compress
+
+Why: the owner wants notes to hold the full detail behind the principles, and doesn't want explanations squeezed to fit a word count. His library already had 19 notes over the old 1,500-word mark, the longest 3,508. The decision is in the north star under 5 December.
+
+- **The checker asks about a note over 2,000 words**, up from 1,500. Its warning now asks only whether the note holds more than one idea, and says to split it with each part keeping its full explanation and never to shorten the explanation to get under the number. It used to also suggest cutting background, which invited trimming.
+- **`kf_recall` defaults to 8,000 tokens**, up from 6,000, in proportion to the limit. At 6,000 a 1,900-word note and a 1,500-word note on the same question couldn't both load; at 8,000 they do. A caller's own `budget` is unchanged. The first note still loads whole whatever its size.
+- **The ingest guide** says what to do when the checker asks: split along the line where a reader would look each part up on its own, and never cut the reasoning, steps or cases.
+- What it no longer does: nothing removed. A recall at the default now returns up to about a third more text.
+- Tests: 36 pass. A new test checks that a 1,900-word note passes, the same note past 2,000 words gets the split warning, and that the default budget loads both long notes where 6,000 loaded one.
+- Documentation impact: `references/ingest.md`, `references/format.md`, `references/use.md`, the `kf_recall` tool description, `docs/NORTH_STAR.md`.
+
 ### 2026-12-05 - 0.12.4: recordings stay on the owner's drive
 
 Why: the owner keeps his course videos in his own folders, and the library's `sources` folder had grown to 13 GB holding a second copy of each. Every recording under 300 MB was copied into `sources/<id>/original/`; only larger ones were left in place.
