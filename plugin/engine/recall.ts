@@ -187,7 +187,8 @@ export function recall(lib: Library, options: RecallOptions, semantic?: Semantic
   const queries = (Array.isArray(options.query) ? options.query : [options.query]).map(q => String(q ?? '').trim()).filter(Boolean);
   if (!queries.length) fail('INVALID', 'Give kf_recall a query: the question in plain words, or a list of sub-questions.');
   const topic = options.topic ? requireTopic(lib, options.topic).path : undefined;
-  const budget = Math.max(400, options.budget ?? 6000);
+  // Raised from 6,000 with the note limit (1,500 to 2,000 words), so as many full notes load as before.
+  const budget = Math.max(400, options.budget ?? 8000);
   const seen = new Set(options.seen ?? []);
   const { notes, principles, ideaHits } = rank(lib, queries, topic, !!options.ideas, semantic);
   const out: string[] = [`# Recall: ${queries.join(' / ')}`, ''];

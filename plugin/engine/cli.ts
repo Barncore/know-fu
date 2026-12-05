@@ -5,7 +5,7 @@
 //   node cli.ts new audio/mixing --title "Mixing" --summary "…"
 //   node cli.ts source add <file> --title "…" --authors "A; B" --year 2018 --key WKH
 //   node cli.ts read WKH p.67-80        node cli.ts read WKH p.112 --view image
-//   node cli.ts recall "how do I …" --topic audio/mixing --budget 6000
+//   node cli.ts recall "how do I …" --topic audio/mixing --budget 8000
 //   node cli.ts check --commit "ingest: …"
 import { loadConfig, requireHome } from './config.ts';
 import { initLibrary, scaffold } from './init.ts';

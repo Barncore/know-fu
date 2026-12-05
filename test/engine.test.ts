@@ -298,6 +298,32 @@ test('a long span of source text comes back in pieces that say where to continue
   }
 });
 
+test('a note may run to 2,000 words, and recall still loads long notes whole beside each other', async () => {
+  const fx = await builtLibrary();
+  try {
+    const sentence = 'The shino carbon trap needs the flame starved early, so carbon settles in the glaze before it melts. ';
+    const note = (slug: string, title: string, words: number) =>
+      write(
+        fx.root,
+        `knowledge/ceramics/wood-firing/notes/${slug}.md`,
+        `---\ntype: note\nkind: method\ntitle: ${title}\nsummary: Starve the flame early so carbon settles into a shino glaze before it melts.\nprinciples: [atmosphere-decides-colour]\nsources: [WKH]\nbasis: source\nupdated: 2026-12-05\n---\n${sentence.repeat(Math.round(words / 18))}\n`,
+      );
+    const long = note('shino-carbon-trap', 'Shino carbon trap timing', 1900);
+    note('shino-carbon-trap-cases', 'Shino carbon trap cases', 1500);
+    const sized = () => checkLibrary(fx.root).warnings.filter(w => w.code === 'size' && /shino-carbon-trap\.md/.test(w.file ?? ''));
+    assert.equal(sized().length, 0, 'a 1,900-word note is within the limit');
+    fs.writeFileSync(long, fs.readFileSync(long, 'utf8').replace(/\n$/, sentence.repeat(20) + '\n'));
+    assert.match(sized()[0]?.message ?? '', /split it[\s\S]*Never shorten the explanation/);
+    fs.writeFileSync(long, fs.readFileSync(long, 'utf8').replace(sentence.repeat(20), ''));
+    // 6,000 tokens was the default when notes stopped at 1,500 words: it holds only one of these two.
+    const loaded = (text: string) => (text.match(/### Shino carbon trap/g) ?? []).length;
+    assert.equal(loaded((await runTool('kf_recall', { query: 'shino carbon trap', budget: 6000 })).text), 1);
+    assert.equal(loaded((await runTool('kf_recall', { query: 'shino carbon trap' })).text), 2);
+  } finally {
+    fx.cleanup();
+  }
+});
+
 test('recall leads with principles, loads the best note whole and carries what disputes it', async () => {
   const fx = await builtLibrary();
   try {
