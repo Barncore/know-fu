@@ -4,8 +4,8 @@ import path from 'node:path';
 import type { Config } from './config.ts';
 import type { Semantic } from './embed.ts';
 import { asList, asText } from './frontmatter.ts';
-import { backing, noteBySlug, notePrinciples, notesUnder, isRetired, resolveLink, sourceByKey, sourceLabel, topicByPath } from './library.ts';
-import type { Note, Library, Principle, Topic } from './library.ts';
+import { backing, imageFiles, noteBySlug, notePrinciples, notesUnder, isRetired, resolveLink, sourceByKey, sourceLabel, topicByPath } from './library.ts';
+import type { Doc, Note, Library, Principle, Topic } from './library.ts';
 import { search } from './search.ts';
 import type { Hit } from './search.ts';
 import { findSource, readUnits, viewUnit } from './sources.ts';
@@ -154,7 +154,10 @@ function noteBlock(lib: Library, note: Note): string {
   if (asText(note.fm.basis) !== 'source') facts.push(`basis: ${asText(note.fm.basis)}`);
   // The note's own headings sit under this briefing's headings, so they move down two levels.
   const body = note.body.trim().replace(/^(#{1,4}) /gm, (_, marks) => '#'.repeat(Math.min(6, marks.length + 2)) + ' ');
-  return `### ${asText(note.fm.title)}\n${facts.join(' · ')}\n\n${body}`;
+  // Recall carries text only. A picture is in a note because the words fall short, so say where to see it.
+  const pictures = imageFiles(note).filter(f => exists(f)).length;
+  const see = pictures ? `\n\n(${pictures === 1 ? 'A picture' : `${pictures} pictures`} in this note: kf_read ref "${note.slug}" shows ${pictures === 1 ? 'it' : 'them'}.)` : '';
+  return `### ${asText(note.fm.title)}\n${facts.join(' · ')}\n\n${body}${see}`;
 }
 
 const DISPUTE = new Set(['conflicts with', 'qualifies']);
@@ -319,6 +322,13 @@ export type ReadOptions = { ref: string; loc?: string; view?: 'text' | 'image' |
 /** `image` is the first of `images`, kept for callers that show one. */
 export type ReadResult = { text: string; image?: string; images?: string[] };
 
+/** A note or principle comes back with the pictures it shows: they are there because the words alone fall short. */
+function withPictures(doc: Doc): ReadResult {
+  const text = readText(doc.file);
+  const images = imageFiles(doc).filter(f => exists(f)).slice(0, 8);
+  return images.length ? { text: `${text}\n\n(${images.length === 1 ? 'The picture this shows is' : `The ${images.length} pictures this shows are`} attached.)`, image: images[0], images } : { text };
+}
+
 export function read(lib: Library, config: Config, options: ReadOptions, guides?: string): ReadResult {
   const ref = String(options.ref ?? '').trim();
   if (!ref) fail('INVALID', 'Give kf_read a ref: a note name, a topic path, a source key, "index", or "guide:<name>".');
@@ -343,10 +353,10 @@ export function read(lib: Library, config: Config, options: ReadOptions, guides?
     return { text: readUnits(source, options.loc!) };
   }
   const note = noteBySlug(lib, ref);
-  if (note) return { text: readText(note.file) };
+  if (note) return withPictures(note);
   if (ref.includes('#')) {
     const found = findPrinciple(lib, ref);
-    if (found) return { text: readText(found.principle.file) };
+    if (found) return withPictures(found.principle);
   }
   const topic = lib.topics.find(t => t.path === ref);
   if (topic) return { text: brief(lib, topic.path) };

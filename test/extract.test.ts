@@ -77,6 +77,44 @@ test('a PDF becomes one unit per page, with page images on request', async t => 
     assert.doesNotMatch(await errors(), /\[quote\]/);
     fs.writeFileSync(file, note(3));
     assert.match(await errors(), /\[quote\]/);
+    fs.writeFileSync(file, note(1));
+
+    // A figure is kept as an exhibit: the whole page, and a crop cut from it beside it.
+    const kept = await runTool('kf_source', { action: 'keep', ref: 'PBT', loc: 'p.2', box: '0,0,60,30' });
+    const exhibits = path.join(source.dir, 'exhibits');
+    assert.deepEqual(fs.readdirSync(exhibits).sort(), ['p0002-c0-0-600-300.png', 'p0002.png']);
+    const size = (f: string) => [fs.readFileSync(path.join(exhibits, f)).readUInt32BE(16), fs.readFileSync(path.join(exhibits, f)).readUInt32BE(20)];
+    const [w, h] = size('p0002.png');
+    const [cw, ch] = size('p0002-c0-0-600-300.png');
+    assert.ok(Math.abs(cw - w * 0.6) <= 2 && Math.abs(ch - h * 0.3) <= 2, `the crop is 60% by 30% of the page (${cw}x${ch} of ${w}x${h})`);
+    // The reply gives the line that shows it in a note, relative to the note's folder.
+    const line = kept.text.split('\n').find(l => l.startsWith('!['))!;
+    assert.equal(line, '![what it shows, in a sentence](../../../../sources/a-paper-on-backtests/exhibits/p0002-c0-0-600-300.png)');
+    const warnings = async () => (await runTool('kf_check', {})).text;
+    assert.match(await warnings(), /page 2 was kept as an exhibit, but "## Exhibits" has no "### p\.2 …" record/);
+    const page = path.join(source.dir, 'source.md');
+    fs.appendFileSync(page, '\n## Exhibits\n\n### p.2 Figure 2.1, edge against parameter value\n\n- **Shows:** the edge falling away on both sides of the chosen value, steeply to the left and gently to the right.\n');
+    assert.doesNotMatch(await warnings(), /\[exhibit\]/);
+
+    // Shown in a note, with what it shows in the brackets: the checker passes it, and kf_read hands it over.
+    const show = (img: string) => fs.writeFileSync(file, note(1) + `\n${img}\n`);
+    show(line.replace('what it shows, in a sentence', 'Edge falls away either side of the chosen value'));
+    assert.doesNotMatch(await warnings(), /\[image\]/);
+    const read = await runTool('kf_read', { ref: 'trades-per-parameter' });
+    assert.deepEqual(read.images, [path.join(exhibits, 'p0002-c0-0-600-300.png')]);
+    assert.match(read.text, /The picture this shows is attached/);
+    // What the checker refuses: a cache folder, a missing file, Obsidian's own embed, a path outside the library.
+    show('![Edge against value](../../../../sources/a-paper-on-backtests/pages/p0002.png)');
+    assert.match(await errors(), /\[image\][^\n]*pages\/, a cache that can be cleared/);
+    show('![Edge against value](../../../../sources/a-paper-on-backtests/exhibits/p0009.png)');
+    assert.match(await errors(), /\[image\][^\n]*points at nothing/);
+    show('![[p0002.png]]');
+    assert.match(await errors(), /\[image\][^\n]*shows only in Obsidian/);
+    assert.doesNotMatch(await errors(), /\[link\]/, "an Obsidian embed isn't reported as a broken link too");
+    show(`![Edge against value](${path.join(exhibits, 'p0002.png')})`);
+    assert.match(await errors(), /\[image\][^\n]*isn't a path inside the library/);
+    show('![](../../../../sources/a-paper-on-backtests/exhibits/p0002.png)');
+    assert.match(await warnings(), /\[image\][^\n]*has no description/);
   } finally {
     fx.cleanup();
   }

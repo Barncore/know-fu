@@ -12,7 +12,7 @@ import { formatFrontmatter, asText } from './frontmatter.ts';
 import { loadLibrary, topicByPath } from './library.ts';
 import { brief, connect, read, recall } from './recall.ts';
 import { syncIndex } from './search.ts';
-import { addSource, findSource, keepExhibit, relinkSources } from './sources.ts';
+import { addSource, embedLine, findSource, keepExhibit, relinkSources } from './sources.ts';
 import { exists, fail, readJson, samePath, slugify, today, writeText } from './util.ts';
 
 export type ToolResult = { text: string; image?: string; images?: string[] };
@@ -179,7 +179,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'kf_read',
     description:
-      'One thing in full. ref is a note name, a topic path, "domain/topic#principle-id" (that principle in full), a source key or id, an idea name, "index", or "guide:ingest", "guide:video", "guide:format", "guide:use". With a source and loc ("p.67-80", "s.3", "12:30-20:00") it returns the original text; add view "image" for a page image or the video frame at that second, "layout" for a table-preserving reading of a PDF page. For a video: view "filmstrip" (loc a sheet number, or none to list them) shows the moments the screen changed, and view "screen" shows the settled picture for the sentence spoken at loc.',
+      'One thing in full. ref is a note name, a topic path, "domain/topic#principle-id" (that principle in full; a note or principle comes with any pictures it shows), a source key or id, an idea name, "index", or "guide:ingest", "guide:video", "guide:format", "guide:use". With a source and loc ("p.67-80", "s.3", "12:30-20:00") it returns the original text; add view "image" for a page image or the video frame at that second, "layout" for a table-preserving reading of a PDF page. For a video: view "filmstrip" (loc a sheet number, or none to list them) shows the moments the screen changed, and view "screen" shows the settled picture for the sentence spoken at loc.',
     inputSchema: {
       type: 'object',
       required: ['ref'],
@@ -205,7 +205,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'kf_source',
     description:
-      'Home session only. action "add" registers a file (PDF, text, Markdown, .srt/.vtt, EPUB/DOCX/HTML, audio or video) as a source: copies a document into the library and records where an audio or video file is on the drive, extracts its text into citable pages, sections or time units, and writes sources/<id>/source.md to fill in. action "list" shows every source. action "keep" (ref, loc, optional box) keeps a video frame as an exhibit the write-up can rely on. action "relink" (file = a folder) finds recordings in that folder by their hash and points their sources at them: for a recording that moved, or one copied into the library before 0.12.4, whose copy it then deletes. Set dry_run to see what it would do. file can be a video link, fetched with yt-dlp; action "info" shows what a link points at before you add it.',
+      'Home session only. action "add" registers a file (PDF, text, Markdown, .srt/.vtt, EPUB/DOCX/HTML, audio or video) as a source: copies a document into the library and records where an audio or video file is on the drive, extracts its text into citable pages, sections or time units, and writes sources/<id>/source.md to fill in. action "list" shows every source. action "keep" (ref, loc, optional box) keeps a video frame or a PDF page as an exhibit the write-up can rely on or show. action "relink" (file = a folder) finds recordings in that folder by their hash and points their sources at them: for a recording that moved, or one copied into the library before 0.12.4, whose copy it then deletes. Set dry_run to see what it would do. file can be a video link, fetched with yt-dlp; action "info" shows what a link points at before you add it.',
     inputSchema: {
       type: 'object',
       required: ['action'],
@@ -213,7 +213,7 @@ export const TOOLS: Tool[] = [
         action: { type: 'string', enum: ['add', 'list', 'keep', 'info', 'relink'] },
         dry_run: { type: 'boolean', description: 'For "relink": list what would change, and change nothing.' },
         ref: str('For "keep": the source key.'),
-        loc: str('For "keep": the moment, like "12:34".'),
+        loc: str('For "keep": the moment, like "12:34", or the page, like "p.112".'),
         box: str('For "keep": a crop, "x,y,w,h" in percent.'),
         file: str('Full path of the file to add, or a video link. For "relink": the folder the recordings are in.'),
         title: str("The source's title."),
@@ -254,11 +254,17 @@ export const TOOLS: Tool[] = [
       }
       if (args.action === 'keep') {
         requireHome(config, 'Keeping an exhibit');
-        if (!args.ref || !args.loc) fail('INVALID', 'action "keep" needs ref (the source key) and loc (the moment, like "12:34").');
+        if (!args.ref || !args.loc) fail('INVALID', 'action "keep" needs ref (the source key) and loc (the moment, like "12:34", or the page, like "p.112").');
         const source = findSource(loadLibrary(config.library), String(args.ref));
         const kept = await withLock(config, 'keeping an exhibit', async () => keepExhibit(config, source, String(args.loc), args.box ? String(args.box) : undefined));
+        const page = /^p\./.test(String(args.loc).trim());
         return {
-          text: `Kept ${source.key} ${args.loc} as an exhibit: ${kept}${args.box ? " (the crop, and the whole frame it was cut from beside it)" : ""}\nWrite its record under "## Exhibits" in ${path.join(source.dir, 'source.md')}, as a "### ${args.loc} <what it shows>" heading (the format guide has the fields). kf_read with view "image" at this time now returns the kept copy.`,
+          text: [
+            `Kept ${source.key} ${args.loc} as an exhibit: ${kept}${args.box ? ` (the crop, and the whole ${page ? 'page' : 'frame'} it was cut from beside it)` : ''}`,
+            `Write its record under "## Exhibits" in ${path.join(source.dir, 'source.md')}, as a "### ${args.loc} <what it shows>" heading (the format guide has the fields).${page ? '' : ' kf_read with view "image" at this time now returns the kept copy.'}`,
+            `If the picture explains what words can't, show it in the note or principle where it makes the point, with this line (put what it shows in the brackets):`,
+            embedLine(source, kept),
+          ].join('\n'),
           image: kept,
         };
       }

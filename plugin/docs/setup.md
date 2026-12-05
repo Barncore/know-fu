@@ -124,6 +124,10 @@ Audio goes up in five-minute chunks with eight seconds of padding either side, a
 
 With yt-dlp installed, `kf_source` takes a video link in place of a file. `action: "info"` shows what the link points at first: its title, length, top resolution, whether the page has captions, the transcription cost, and the description, which often names the terms worth sending. Adding the link checks the cost against `max_cost` before anything is fetched, then downloads the video at the best size it has, up to 4K, and keeps it in the source's `original` folder whatever its size. Captions from the page, the uploader's own or automatic ones, are saved as `captions.txt` beside the transcript: a second hearing of the same words, to read where the transcript is in doubt.
 
+## Reading the library in Obsidian
+
+The library is plain Markdown, so Obsidian can open it. Open the library's own folder as the vault, not `knowledge/`: pictures in notes and principles are kept frames and pages in `sources/<id>/exhibits/`, and Obsidian shows only files inside its vault. The `.obsidian` settings folder stays out of the library's git history. A recording isn't in the library, so it can't be opened from Obsidian.
+
 ## Moving or backing up a library
 
 The library is one folder. Copy it to back it up. To move or rename it, close every session open in it first, then move the folder and change `library` in the config. Nothing else refers to its location. Sessions started in the old folder can't be resumed, so start new ones in the new folder. Originals, page images and frames aren't in the library's git history, so back up the folder, not only the repository.

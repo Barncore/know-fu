@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Config } from './config.ts';
-import { assemble, captionCues, chunkPlan, extract, findTool, isMedia, isVideo, pdfPageImage, pdfText, timeUnits } from './extract.ts';
+import { assemble, captionCues, chunkPlan, extract, findTool, isMedia, isVideo, pdfPageExhibit, pdfPageImage, pdfText, timeUnits } from './extract.ts';
 import { download, isLink, linkInfo } from './links.ts';
 import type { Runner } from './links.ts';
 import { frameImage, frameSecond, loadTrack, mapScreen, parseBox, screenFor } from './frames.ts';
@@ -425,23 +425,53 @@ export function viewUnit(config: Config, source: Source, loc: string | undefined
  */
 export function keepExhibit(config: Config, source: Source, loc: string, box?: string): string {
   const file = originalFile(source);
-  if (!isVideo(file)) fail('UNSUPPORTED', `${source.key} isn't a video. A PDF page is always there to view again, so it needs no keeping.`);
-  const seconds = parseTime(loc);
-  if (seconds === null) fail('INVALID', `Name the moment to keep, like "12:34"; got "${loc}".`);
-  fs.mkdirSync(exhibitsDir(source), { recursive: true });
-  const keep = (made: string) => {
-    const to = path.join(exhibitsDir(source), path.basename(made));
-    if (!exists(to)) fs.copyFileSync(made, to);
-    return to;
-  };
-  // A crop is kept with the frame it was cut from, so the detail can always be seen in its place.
-  const whole = keep(frameImage(config, file, seconds, framesDir(source)));
-  const target = box ? keep(frameImage(config, file, seconds, framesDir(source), parseBox(box))) : whole;
+  const cut = box ? parseBox(box) : undefined;
+  let target: string;
+  if (/\.pdf$/i.test(file)) {
+    // A figure on a page is kept so a note can show it; the page cache can be cleared, an exhibit never is.
+    const m = /^p\.(\d+)$/.exec(loc.trim());
+    if (!m) fail('INVALID', `Name the page to keep, like "p.112"; got "${loc}".`);
+    const page = Number(m[1]);
+    if (!source.units.some(u => u.kind === 'page' && u.n === page)) fail('NOT_FOUND', `${source.key} has no page ${page}.`);
+    const whole = pdfPageExhibit(config, file, page, exhibitsDir(source));
+    target = cut ? pdfPageExhibit(config, file, page, exhibitsDir(source), cut) : whole;
+  } else {
+    if (!isVideo(file)) fail('UNSUPPORTED', `${source.key} is ${path.extname(file) || 'a file'} with no pages or frames to keep.`);
+    const seconds = parseTime(loc);
+    if (seconds === null) fail('INVALID', `Name the moment to keep, like "12:34"; got "${loc}".`);
+    fs.mkdirSync(exhibitsDir(source), { recursive: true });
+    const keep = (made: string) => {
+      const to = path.join(exhibitsDir(source), path.basename(made));
+      if (!exists(to)) fs.copyFileSync(made, to);
+      return to;
+    };
+    // A crop is kept with the frame it was cut from, so the detail can always be seen in its place.
+    const whole = keep(frameImage(config, file, seconds, framesDir(source)));
+    target = cut ? keep(frameImage(config, file, seconds, framesDir(source), cut)) : whole;
+  }
   // A library made before exhibits existed doesn't leave them out of git yet.
   const ignore = path.join(config.library, '.gitignore');
   const line = 'sources/*/exhibits/';
   if (exists(ignore) && !fs.readFileSync(ignore, 'utf8').split(/\r?\n/).includes(line)) fs.appendFileSync(ignore, `${line}\n`);
   return target;
+}
+
+/**
+ * The line that shows a kept exhibit in a note or a principle. Both sit four folders below the library root, so one
+ * relative path serves either, and a relative Markdown image renders in Obsidian, in an editor's preview and on GitHub.
+ */
+export function embedLine(source: Source, exhibit: string): string {
+  return `![what it shows, in a sentence](../../../../sources/${source.id}/exhibits/${path.basename(exhibit)})`;
+}
+
+/** Pages of a document kept as exhibits. */
+export function keptPages(source: Source): number[] {
+  if (!exists(exhibitsDir(source))) return [];
+  return fs
+    .readdirSync(exhibitsDir(source))
+    .map(f => /^p(\d{4,})(?:-c[\d-]+)?\.png$/.exec(f))
+    .filter((m): m is RegExpExecArray => !!m)
+    .map(m => Number(m[1]));
 }
 
 /** Seconds of every frame that was opened or kept for a source: what a reader actually looked at. */
