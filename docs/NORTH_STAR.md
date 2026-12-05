@@ -75,6 +75,24 @@ The seven rules that follow:
 
 Newest first. Each entry is the owner's decision unless it says otherwise.
 
+### 5 December 2026: a source that only restates costs a citation
+
+A review of another project's memory system (Hindsight, in `plugin/docs/lineage.md`) put a number on something left open on 24 November, that principle files grow with every source. In the owner's library the Evidence sections were 35% of all principle text, 394 of 530 entries were headed "states it", and one principle carried 31 entries from a single teacher's course. The format asked for one written entry per source, so a point a teacher made in twenty lessons was written twenty times in a file that is read whole. The owner's decision (punctuation tidied):
+
+> Change the evidence entry thing. And when a source restates something and warrants a citation rather than a paragraph, it should also consider whether the original entry could stand to be reframed, now that the new source that's restating it has come in.
+
+How it was built, the agent's choices, his to overrule:
+
+- **A citation under the entry it restates.** An entry may end with a "Restated in" paragraph of citations. A source cited there stands the way the entry does and counts with it. Nothing else about an entry changes, and every file written before this is still valid.
+- **Same teacher only.** Only sources that share the entry's `family` can go there, and the checker refuses the rest. A separate person who agrees is a second observation, which the topic page counts, so that source keeps an entry of its own, one line long.
+- **Restating is a judgment, taught as a question.** A source restates when a reader of the file would lose nothing they could say or do if it had never been ingested. The guide warns about the case that loses most, a condition tucked inside a familiar rule. No word count decides it.
+- **The restated entry is reconsidered.** A second lesson saying the same thing shows which part of an entry is the teacher's standing position and which was one lesson's way of putting it. The reader re-reads that entry with both in hand and reframes it when the first lesson's example or wording was standing in for the point.
+- **No automatic migration.** Folding existing entries takes a reader, because code can't tell a restatement from a condition. The owner's library is unchanged until he asks for that pass.
+
+What a folded source no longer has in the principle file: its own sentence and its quoted words. Its citation stays, and the words are still in the source, a `kf_read` away.
+
+What a trial showed the same day. A fresh agent with only the guides brought the owner's largest principle up to the new rule on a scratch copy: 33 entries became 24, and the file went from 3,683 words to 3,693. The entries that only restate were the short ones, and reconsidering the entries they joined put words back, so this rule does not make an existing file shorter. What it does is stop a file growing by an entry for every repeat, and the reconsidering paid for itself another way: the agent found an entry that had misreported its lesson. The 35% of principle text that Evidence takes up is mostly entries that bring something, much of it quoted, and whether that detail belongs in the principle or in a note is a separate question nobody has decided. The trial also showed where the first wording of the guide misled, and the guide was rewritten for it: the test for a restatement is now made against the whole file with the source open, a case counts as something brought only when it shows what the file lacks, and an entry is described as a teacher's point that several lessons can share.
+
 ### 5 December 2026: pictures in notes and principles
 
 The owner asked for notes and principles to show images or frames that are particularly relevant to their point, "only in the situations where an image explains something that words can't", linked straight from the folder they're in, and loading when the library is opened in Obsidian. How it was built, the agent's choices:

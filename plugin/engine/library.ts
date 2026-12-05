@@ -54,8 +54,12 @@ export type Evidence = {
   stance: string;
   line: number;
   text: string;
-  /** Source keys cited inside the entry. */
+  /** The entry without its "Restated in" paragraph: what this source brings, in words. */
+  prose: string;
+  /** Source keys cited in the prose. */
   cited: string[];
+  /** Keys of other sources of the same origin that say the same and add nothing, cited under "**Restated in:**". They stand as this entry does. */
+  restated: string[];
 };
 
 /** One principle, in its own file. The topic page lists every principle of the topic in a line each. */
@@ -259,6 +263,26 @@ export function parseEvidenceHead(title: string): { key: string; stance: string;
   return { key: bracketed ? bracketed[1] : head, stance: STANCES.find(word => rest.toLowerCase().startsWith(word)) ?? '', rest };
 }
 
+const RESTATED = /^\s*(?:[-*]\s+)?\*\*Restated in:?\*\*:?/i;
+
+/**
+ * An entry may end with a "**Restated in:**" paragraph of citations: other sources of the same origin (one
+ * teacher's other lessons) that say what the entry says and bring nothing new. Each stands as the entry does and
+ * costs a citation, where an entry of its own would repeat the point once per lesson in a file that is read whole.
+ */
+export function splitRestated(text: string): { prose: string; restated: string[] } {
+  const prose: string[] = [];
+  const restated: string[] = [];
+  for (const paragraph of text.split(/\n[ \t]*\n/)) {
+    if (!RESTATED.test(paragraph)) prose.push(paragraph);
+    else for (const m of withoutCode(paragraph).matchAll(CITE)) if (!restated.includes(m[1])) restated.push(m[1]);
+  }
+  return { prose: prose.join('\n\n').trim(), restated };
+}
+
+/** Every source that stands toward a principle: those with an entry, and those an entry lists as restating it. */
+export const evidenceKeys = (principle: Principle): string[] => [...new Set(principle.evidence.flatMap(e => [e.key, ...e.restated.filter(key => key !== e.key)]))];
+
 /** The person or work a source key stands for: its first author, or its title when no author is recorded. */
 export const sourceName = (source: Source) => (asList(source.fm.authors)[0] || asText(source.fm.title) || source.id).replace(/[:()]/g, ' ').replace(/\s+/g, ' ').trim();
 /** "Mara Venn (WKH)": how a source is named wherever a person will read it. */
@@ -277,12 +301,15 @@ function loadPrinciple(file: string, root: string, topic: string): Principle {
   const block = section(sections, 'Evidence');
   const evidence: Evidence[] = (block ? splitSections(block.raw, block.line + 1, 3) : []).map(s => {
     const head = parseEvidenceHead(s.title);
+    const { prose, restated } = splitRestated(s.text);
     return {
       key: head.key,
       stance: head.stance,
       line: s.line,
       text: s.text,
-      cited: [...new Set([...withoutCode(s.text).matchAll(CITE)].map(m => m[1]))],
+      prose,
+      cited: [...new Set([...withoutCode(prose).matchAll(CITE)].map(m => m[1]))],
+      restated,
     };
   });
   return {
@@ -310,13 +337,18 @@ function inPageOrder(principles: Principle[], sections: Section[]): Principle[] 
   return [...principles].sort((a, b) => place(a) - place(b) || a.id.localeCompare(b.id));
 }
 
+/** Sources that share an origin share a family: a book and its author's talk, or one teacher's lessons. */
+export const familyOf = (source: Source) => asText(source.fm.family) || source.id;
+
 /** How many sources that don't share an origin stand a given way toward a principle. Two talks by one teacher count once. */
 export function standing(lib: Library, principle: Principle, stances: string[]): number {
   const families = new Set<string>();
   for (const entry of principle.evidence) {
     if (!stances.includes(entry.stance)) continue;
-    const source = sourceByKey(lib, entry.key);
-    if (source) families.add(asText(source.fm.family) || source.id);
+    for (const key of [entry.key, ...entry.restated]) {
+      const source = sourceByKey(lib, key);
+      if (source) families.add(familyOf(source));
+    }
   }
   return families.size;
 }

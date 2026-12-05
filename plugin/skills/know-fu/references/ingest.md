@@ -53,7 +53,7 @@ This is not a quota: a practitioner's private course may be nearly all worth kee
 
 For each idea the source carries, the first question is whether the library already holds it. Load the topic page before you plan, and open any principle whose line looks close.
 
-- **The library holds it.** Add to what is there. Give the principle an evidence entry for this source that says what the source brings: a reason the earlier sources didn't give, a case, a number, a sharper limit. A few lines, or one line when it only agrees: a principle file is read whenever a decision leans on it, and it gets an entry from every source, so what each entry repeats is paid for every time. If the source says it better, rewrite the statement, and the title too when it carries one source's terms. Keep the file name, because links point at it. The principle is edited in place and git keeps the earlier wording, so don't keep a history in the file.
+- **The library holds it.** Add to what is there, and first settle what this source brings that the principle file doesn't already hold: a reason the earlier sources didn't give, a case, a number, a sharper limit, a condition. When it brings something, give the principle an evidence entry for it that says so in a few lines. When it brings nothing, it restates, and what it gets is under "A source that restates" below. If the source says the principle better, rewrite the statement, and the title too when it carries one source's terms. Keep the file name, because links point at it. The principle is edited in place and git keeps the earlier wording, so don't keep a history in the file.
 - **The library holds something near it.** Decide whether the two are one idea seen from two sides or two ideas. One idea: widen the principle and say what each source contributes. Two: write the new one and connect them.
 - **The source disagrees with what the library holds.** Keep both. Give the principle an evidence entry headed `disputes it` or `qualifies it`, work out what separates the positions (different goals, different conditions, different definitions, or a real dispute), write that as a `debate` note, and add the tension to the topic page. Never settle it by which source is newer or more confident. A `debate` note is for positions a reader needs to see side by side. When a source only narrows a principle's scope, the evidence entry and a sharper "Breaks when" are enough.
 - **Nothing holds it.** Write a new principle if it explains other things, or a note under the principle it is a case of. If no principle fits a note you are sure is worth keeping, the page is probably missing a principle: look for it.
@@ -62,6 +62,23 @@ For each idea the source carries, the first question is whether the library alre
 Adding to what exists is the default. A new principle file is right when the idea would otherwise have to be squeezed into a principle that says something else.
 
 Extracting matters as much as attaching. Authors rarely state their principles, so a source whose every sentence went into existing files may still hold an idea nobody has written down. Two ways to find the unstated ones. Invert what the author keeps warning against: repeated warnings about drowning a mix in reverb point at a principle about what depth needs. And ask of a candidate, "if this were false, how much of the source stops making sense?" If one procedure falls, it is a rule and belongs in a note. If several parts fall, it is a principle.
+
+### A source that restates
+
+A principle file is read whole whenever a decision leans on it, so a point one teacher makes in twenty lessons is written once and cited twenty times.
+
+**The test.** Picture the principle file with this source, and every citation to it, taken out. The source restates if no line has lost its only support and a reader can still say and do everything the file allowed before. Make the comparison with the source open at the place you would cite. An entry's wording is no guide to what its source says: a lesson whose entry reads like a repeat may be the one the Why line rests on, and a rule said again may carry a condition the file lacks. The condition is what gets lost most easily: "hold forty minutes at cone 9, except in a kiln under ten cubic feet" does not restate "hold forty minutes at cone 9". (Invented, to show the shape.) A case brings something when it shows what the file doesn't have: an outcome, a failure, a number, a situation the rule hadn't been applied to. The rule said again over another example is a restatement. A specific that another principle or a note already holds is held: link to it.
+
+**Where it goes** depends on whose source it is (`family`, in `format.md`):
+
+- **The same teacher or work already has an entry making that point.** List the source in that entry's `**Restated in:**` paragraph and write no entry for it. When several of that teacher's entries make the point, use the fullest.
+- **A separate teacher or work.** A second person saying it is an observation in its own right, and the topic page counts it. Give it its own entry: one line and its citation.
+
+A source that does bring something keeps an entry however short. When what it brings is already written in Why or Breaks when with its citation, the entry says so in a line and doesn't repeat it.
+
+**Then reconsider the entry it joins.** An entry is a teacher's point, not one lesson's telling of it, and a second lesson making the point shows which part was the standing position and which was that lesson's example, market or wording. Re-read the entry with both sources in hand and ask whether you would frame it the same way now. When the two put the point in different words or on different examples, rewrite the entry around what they share. When the joining source adds a detail to the same point, put the detail in the entry's words with its citation. When the joining source says the point more clearly or more fully, make it the head of the entry and list the earlier one. Ask the same of the principle's statement, title and summary when they still carry the first lesson's terms. When the entry already says what both sources say, leave it alone.
+
+A principle file written before 0.14 has an entry for every source. Bringing one up to date is this same judgment made for all its sources at once, so make it against the whole file and the sources themselves, never one entry at a time.
 
 ## Weighing the logic
 
@@ -139,6 +156,7 @@ The order matters, because each stage is what makes the next one possible.
 This is where the library gets smarter and not just bigger, and it is the case "Extract and attach" is written for. Three things to add:
 
 - After a source lands on an existing principle, read that whole file again and ask: if I wrote this today, with both sources in hand, what would be different? Rewrite what would. Its `support` may have moved up a kind, its Merit line may have a new objection or lose one, and its limit may be sharper. Leave alone what wouldn't change; editing for the sake of it wears a page down.
+- A source that only restates still tests the entry it joins: "A source that restates", above, says what to ask of that entry.
 - A second source that states what the first only implied changes that first entry's weight, and one that shows where a principle fails gives it a real "Breaks when" in place of an inferred one.
 - In "What it changed" on the new source's page, name which principles are new, which were strengthened, sharpened, qualified or disputed, and which notes are new or revised. Names and verdicts only: the content lives in the principle files and notes.
 
