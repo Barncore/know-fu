@@ -153,6 +153,10 @@ test('a recording is transcribed only after the owner approves the cost, and nev
     const added = await addSource(loadConfig(), { file: audio, title: 'Lesson', key: 'LSN', fetcher, max_cost: 0.1 });
     assert.equal(calls, 1);
     assert.equal(added.unit_kind, 'time');
+    // A recording on the drive is pointed at, never copied: the owner already keeps it.
+    assert.equal(added.original, `left in place at ${audio}`);
+    assert.ok(!fs.existsSync(path.join(added.folder, 'original')));
+    assert.equal(loadLibrary(fx.root).sources.find(s => s.key === 'LSN')!.fm.original, audio);
     assert.match((await runTool('kf_read', { ref: 'LSN', loc: '0:00' })).text, /\[0:00\] Risk first\. Then size\./);
     // Adding it again under another name reuses the saved transcription for the same audio.
     fs.rmSync(path.join(fx.root, 'sources', 'lesson'), { recursive: true });

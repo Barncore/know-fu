@@ -17,6 +17,7 @@ import {
   sourceName,
   notePrinciples,
   notesUnder,
+  originalPath,
   isRetired,
   loadLibrary,
   resolveLink,
@@ -351,6 +352,9 @@ export function checkLibrary(root: string, options: { fix?: boolean } = {}): Rep
     linkIssues(lib, source, undefined, 'source', add);
     citationIssues(lib, source, add);
     if (!source.units.length) add({ level: 'error', code: 'source', message: 'no extracted text (units.json is missing or empty)' });
+    // A recording stays on the owner's drive, so moving or renaming it breaks the link without anything in the library changing.
+    const original = originalPath(source);
+    if (original && !exists(original)) add({ level: 'warn', code: 'original', message: `the original file isn't at ${original}, so its pages or frames can't be viewed. If it moved, kf_source action "relink" with file set to its new folder finds it by its hash.` });
     const status = asText(source.fm.status);
     const citing = lib.notes.filter(a => !isRetired(a) && asList(a.fm.sources).includes(source.key));
     const resting = lib.topics.flatMap(t => t.principles).filter(p => p.evidence.some(e => e.key === source.key));
