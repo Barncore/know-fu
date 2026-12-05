@@ -12,7 +12,7 @@ import { formatFrontmatter, asText } from './frontmatter.ts';
 import { loadLibrary, topicByPath } from './library.ts';
 import { brief, connect, read, recall } from './recall.ts';
 import { syncIndex } from './search.ts';
-import { addSource, findSource, keepExhibit } from './sources.ts';
+import { addSource, findSource, keepExhibit, relinkSources } from './sources.ts';
 import { exists, fail, readJson, samePath, slugify, today, writeText } from './util.ts';
 
 export type ToolResult = { text: string; image?: string; images?: string[] };
@@ -153,7 +153,7 @@ export const TOOLS: Tool[] = [
       properties: {
         query: { description: 'The question in plain words, or a list of sub-questions.', anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] },
         topic: str('Limit to one topic path.'),
-        budget: { type: 'number', description: 'Approximate tokens to return. Default 6000; lower it for a quick lookup, raise it for broad synthesis.' },
+        budget: { type: 'number', description: 'Approximate tokens to return. Default 8000; lower it for a quick lookup, raise it for broad synthesis.' },
         load: { type: 'string', enum: ['notes', 'gists'], description: '"gists" returns one line per matching note, to choose from before loading any.' },
         seen: { type: 'array', items: { type: 'string' }, description: 'Note names already in context, so they are not loaded again.' },
         ideas: { type: 'boolean', description: 'Also list matching ideas on file. Use when inventing.' },
@@ -205,16 +205,17 @@ export const TOOLS: Tool[] = [
   {
     name: 'kf_source',
     description:
-      'Home session only. action "add" registers a file (PDF, text, Markdown, .srt/.vtt, EPUB/DOCX/HTML, audio or video) as a source: copies the original, extracts its text into citable pages, sections or time units, and writes sources/<id>/source.md to fill in. action "list" shows every source. action "keep" (ref, loc, optional box) keeps a video frame as an exhibit the write-up can rely on. file can be a video link, fetched with yt-dlp; action "info" shows what a link points at before you add it.',
+      'Home session only. action "add" registers a file (PDF, text, Markdown, .srt/.vtt, EPUB/DOCX/HTML, audio or video) as a source: copies a document into the library and records where an audio or video file is on the drive, extracts its text into citable pages, sections or time units, and writes sources/<id>/source.md to fill in. action "list" shows every source. action "keep" (ref, loc, optional box) keeps a video frame as an exhibit the write-up can rely on. action "relink" (file = a folder) finds recordings in that folder by their hash and points their sources at them: for a recording that moved, or one copied into the library before 0.12.4, whose copy it then deletes. Set dry_run to see what it would do. file can be a video link, fetched with yt-dlp; action "info" shows what a link points at before you add it.',
     inputSchema: {
       type: 'object',
       required: ['action'],
       properties: {
-        action: { type: 'string', enum: ['add', 'list', 'keep', 'info'] },
+        action: { type: 'string', enum: ['add', 'list', 'keep', 'info', 'relink'] },
+        dry_run: { type: 'boolean', description: 'For "relink": list what would change, and change nothing.' },
         ref: str('For "keep": the source key.'),
         loc: str('For "keep": the moment, like "12:34".'),
         box: str('For "keep": a crop, "x,y,w,h" in percent.'),
-        file: str('Full path of the file to add, or a video link.'),
+        file: str('Full path of the file to add, or a video link. For "relink": the folder the recordings are in.'),
         title: str("The source's title."),
         authors: { type: 'array', items: { type: 'string' } },
         year: str('Year published.'),
@@ -261,6 +262,27 @@ export const TOOLS: Tool[] = [
           image: kept,
         };
       }
+      if (args.action === 'relink') {
+        requireHome(config, 'Relinking sources');
+        if (!args.file) fail('INVALID', 'action "relink" needs file: the folder the recordings are in now.');
+        const dryRun = args.dry_run === true;
+        let committed = '';
+        const done = await withLock(config, 'relinking sources', async () => {
+          const result = relinkSources(config, String(args.file), { dryRun });
+          if (!dryRun && result.relinked.length) committed = commitLibrary(config.library, `source: relinked ${result.relinked.length} ${result.relinked.length === 1 ? 'recording' : 'recordings'} to ${path.resolve(String(args.file))}`);
+          return result;
+        });
+        const gb = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+        const freed = done.relinked.reduce((sum, r) => sum + r.freed, 0);
+        return {
+          text: [
+            `${dryRun ? 'Would relink' : 'Relinked'} ${done.relinked.length} ${done.relinked.length === 1 ? 'source' : 'sources'} from ${done.scanned} recordings in the folder${freed ? `, ${dryRun ? 'freeing' : 'freed'} ${gb(freed)} of copies in the library` : ''}.`,
+            ...done.relinked.map(r => `- ${r.key} (${r.id}): ${r.to}${r.freed ? (dryRun ? ' (library copy would be deleted)' : ' (library copy deleted)') : ''}`),
+            ...(done.missing.length ? [`Not found in that folder: ${done.missing.join(', ')}. Their source pages are unchanged.`] : []),
+            ...(committed ? [`Library ${committed}.`] : []),
+          ].join('\n'),
+        };
+      }
       requireHome(config, 'Adding a source');
       if (!args.file) fail('INVALID', 'action "add" needs file: the full path of the source.');
       let committed = '';
@@ -284,7 +306,7 @@ export const TOOLS: Tool[] = [
       if (added.sheets) lines.push(`The screen changed and settled at ${added.frames} moments, laid out on ${added.sheets} filmstrip ${added.sheets === 1 ? 'sheet' : 'sheets'}: kf_read ref "${added.key}" view "filmstrip".`);
       lines.push(
         ...added.notes,
-        `Registration ${committed}. The original, page images, frames and exhibits stay out of git; they sit in the source's folder.`,
+        `Registration ${committed}. A copied original, page images, frames and exhibits stay out of git; they sit in the source's folder.`,
         `Next: read it and compile it, following the ingest guide (kf_read ref "guide:ingest")${added.kind === 'video' ? ' and, for a recording with a screen, the video guide (kf_read ref "guide:video")' : ''}.`,
       );
       return { text: lines.join('\n') };

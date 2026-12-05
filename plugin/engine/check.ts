@@ -17,6 +17,7 @@ import {
   sourceName,
   notePrinciples,
   notesUnder,
+  originalPath,
   isRetired,
   loadLibrary,
   resolveLink,
@@ -70,7 +71,7 @@ const SHAPES: Record<string, Shape> = {
   inbox: { required: ['type', 'title', 'date'], optional: ['from', 'topic'], lists: [], enums: {} },
 };
 
-const LIMITS = { noteMin: 80, noteMax: 1500, summaryMax: 60, topicTokens: 5000, principlesMax: 40 };
+const LIMITS = { noteMin: 80, noteMax: 2000, summaryMax: 60, topicTokens: 5000, principlesMax: 40 };
 
 export type Report = {
   errors: Issue[];
@@ -328,7 +329,8 @@ export function checkLibrary(root: string, options: { fix?: boolean } = {}): Rep
     const summary = asText(note.fm.summary);
     if (countWords(summary) > LIMITS.summaryMax) add({ level: 'warn', code: 'summary', message: `the summary runs ${countWords(summary)} words; a reader decides from it whether to open the note, so keep it under ${LIMITS.summaryMax}` });
     if (note.words < LIMITS.noteMin) add({ level: 'warn', code: 'size', message: `${note.words} words. Too thin to stand alone: fold it into the note it belongs with.` });
-    if (note.words > LIMITS.noteMax) add({ level: 'warn', code: 'size', message: `${note.words} words. Depth is welcome, but at this length check two things: does it hold two ideas a reader would look up separately (split it), and is part of it background any model already has (cut that part).` });
+    // The number asks where the idea's boundary is. It never asks for fewer words: the explanation is what a note is for.
+    if (note.words > LIMITS.noteMax) add({ level: 'warn', code: 'size', message: `${note.words} words. Past ${LIMITS.noteMax.toLocaleString('en')} a note usually holds more than one idea: split it into notes a reader would look up separately, each keeping its full explanation. Never shorten the explanation to get under the number.` });
     const words = new Set(
       asText(note.fm.title)
         .toLowerCase()
@@ -351,6 +353,9 @@ export function checkLibrary(root: string, options: { fix?: boolean } = {}): Rep
     linkIssues(lib, source, undefined, 'source', add);
     citationIssues(lib, source, add);
     if (!source.units.length) add({ level: 'error', code: 'source', message: 'no extracted text (units.json is missing or empty)' });
+    // A recording stays on the owner's drive, so moving or renaming it breaks the link without anything in the library changing.
+    const original = originalPath(source);
+    if (original && !exists(original)) add({ level: 'warn', code: 'original', message: `the original file isn't at ${original}, so its pages or frames can't be viewed. If it moved, kf_source action "relink" with file set to its new folder finds it by its hash.` });
     const status = asText(source.fm.status);
     const citing = lib.notes.filter(a => !isRetired(a) && asList(a.fm.sources).includes(source.key));
     const resting = lib.topics.flatMap(t => t.principles).filter(p => p.evidence.some(e => e.key === source.key));

@@ -72,7 +72,7 @@ List each frame by the time the tool gave it, which for `view: "screen"` is the 
 
 ## Exhibits
 
-When a claim in a principle or a note rests on what a frame shows, keep the frame: `kf_source` with `action: "keep"`, the source key and the time. With `box` it keeps that crop and the frame it was cut from. A kept frame stays in the source's `exhibits` folder. Every other frame is a cache that can be cleared, and a video file over 300 MB is left where it was and not copied into the library, so a kept frame is the only picture sure to be there later.
+When a claim in a principle or a note rests on what a frame shows, keep the frame: `kf_source` with `action: "keep"`, the source key and the time. With `box` it keeps that crop and the frame it was cut from. A kept frame stays in the source's `exhibits` folder. Every other frame is a cache that can be cleared, and a video file stays where the owner keeps it, outside the library, so a kept frame is the only picture sure to be there later.
 
 Then write its record on the source page, under `## Exhibits`:
 

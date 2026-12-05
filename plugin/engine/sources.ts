@@ -1,4 +1,4 @@
-// Registering a source: copy the original, extract its text into citable units, and write the
+// Registering a source: keep or point at the original, extract its text into citable units, and write the
 // source page the agent fills in as it reads.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,9 +8,9 @@ import { download, isLink, linkInfo } from './links.ts';
 import type { Runner } from './links.ts';
 import { frameImage, frameSecond, loadTrack, mapScreen, parseBox, screenFor } from './frames.ts';
 import { formatFrontmatter, asList, asText } from './frontmatter.ts';
-import { isRetired, loadLibrary, resolveLoc, section, unitText, unitLabel } from './library.ts';
+import { isRetired, loadLibrary, originalPath, resolveLoc, section, unitText, unitLabel } from './library.ts';
 import type { Library, Source } from './library.ts';
-import { countWords, exists, fail, fileSha, formatTime, isSlug, parseTime, readText, slugify, today, writeJson, writeText } from './util.ts';
+import { countWords, exists, fail, fileSha, formatTime, isInside, isSlug, parseTime, readText, slugify, today, writeJson, writeText } from './util.ts';
 
 export type AddOptions = {
   file: string;
@@ -114,7 +114,7 @@ export async function addSource(config: Config, options: AddOptions) {
   // Build in a sibling folder and rename at the end, so a failed extraction never leaves half a source behind.
   const staging = dir + '.adding';
   fs.rmSync(staging, { recursive: true, force: true });
-  fs.mkdirSync(path.join(staging, 'original'), { recursive: true });
+  fs.mkdirSync(staging, { recursive: true });
   try {
     // The caller's own terms go first: if a provider takes only so many, those are the ones named for this recording.
     const terms = isMedia(file) ? [...(options.terms ?? []), ...(options.topic ? topicTerms(lib, options.topic) : [])] : [];
@@ -123,11 +123,14 @@ export async function addSource(config: Config, options: AddOptions) {
     const { text, units } = assemble(extracted);
     writeText(path.join(staging, 'text.txt'), text);
     writeJson(path.join(staging, 'units.json'), units);
-    const size = fs.statSync(file).size;
-    // Large recordings stay where they are; the library records where, and the hash proves which file it was.
-    // A fetched video has no other home, so it is kept whatever its size.
-    const copied = !!fetched || size <= 300 * 1024 * 1024;
-    if (copied) fs.copyFileSync(file, path.join(staging, 'original', path.basename(file)));
+    // A recording on the owner's drive stays where it is: the library records where, and the hash proves which
+    // file it was. Copying it doubled the space every video took. A document is small and its folder is often
+    // cleared after ingest, so it is copied. A fetched video has no other home, so it is kept.
+    const copied = !!fetched || !isMedia(file);
+    if (copied) {
+      fs.mkdirSync(path.join(staging, 'original'), { recursive: true });
+      fs.copyFileSync(file, path.join(staging, 'original', path.basename(file)));
+    }
     if (fetched?.captions) {
       // The page's own captions are a second hearing of the same words, made by someone else's model or by a person.
       const cues = captionCues(readText(fetched.captions));
@@ -199,7 +202,7 @@ export async function addSource(config: Config, options: AddOptions) {
       unit_kind: units[0].kind,
       words,
       extractor: extracted.extractor,
-      original: copied ? 'copied into the library' : `left in place at ${file} (over 300 MB)`,
+      original: copied ? 'copied into the library' : `left in place at ${file}`,
       frames,
       sheets,
       blank: flagged('blank').length,
@@ -253,10 +256,73 @@ export function readUnits(source: Source, loc: string, maxChars = 24000): string
 }
 
 function originalFile(source: Source): string {
-  const recorded = asText(source.fm.original);
-  const file = path.isAbsolute(recorded) ? recorded : path.join(source.dir, recorded);
-  if (!recorded || !exists(file)) fail('NOT_FOUND', `The original file for ${source.key} isn't at ${file || '(not recorded)'}.`);
+  const file = originalPath(source);
+  if (!file || !exists(file))
+    fail('NOT_FOUND', `The original file for ${source.key} isn't at ${file || '(not recorded)'}. If it moved, kf_source action "relink" with file set to the folder it is in now finds it by its hash.`);
   return file;
+}
+
+export type Relinked = { key: string; id: string; from: string; to: string; freed: number };
+
+/**
+ * Points sources at their recordings in a folder on the owner's drive, found by the hash each source page records.
+ * It mends a source whose recording moved, and it frees a recording copied into the library before 0.12.4: once
+ * the outside file is proven to hold the same bytes, the copy is deleted. Documents stay copied.
+ */
+export function relinkSources(config: Config, folder: string, options: { dryRun?: boolean } = {}): { relinked: Relinked[]; missing: string[]; scanned: number } {
+  const root = path.resolve(folder);
+  if (!exists(root) || !fs.statSync(root).isDirectory()) fail('NOT_FOUND', `No folder at ${root}.`);
+  const lib = loadLibrary(config.library);
+  const wanted = lib.sources.filter(s => {
+    const file = originalPath(s);
+    if (!file || !asText(s.fm.sha256) || !isMedia(file) || asText(s.fm.url)) return false;
+    return !exists(file) || isInside(file, s.dir);
+  });
+  // Hashing every file under a big folder takes minutes, so a file is hashed only when its size matches a wanted one.
+  const sizes = new Map<number, Source[]>();
+  for (const s of wanted) {
+    const file = originalPath(s);
+    const size = exists(file) ? fs.statSync(file).size : -1;
+    sizes.set(size, [...(sizes.get(size) ?? []), s]);
+  }
+  const bySha = new Map(wanted.map(s => [asText(s.fm.sha256), s]));
+  const found = new Map<Source, string>();
+  let scanned = 0;
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!isInside(full, config.library)) walk(full);
+        continue;
+      }
+      if (!entry.isFile() || !isMedia(full)) continue;
+      scanned++;
+      const size = fs.statSync(full).size;
+      // A source whose recording is gone has no size to match on, so its candidates are hashed too.
+      if (!sizes.has(size) && !sizes.has(-1)) continue;
+      const source = bySha.get(fileSha(full));
+      if (source && !found.has(source)) found.set(source, full);
+    }
+  };
+  walk(root);
+  const relinked: Relinked[] = [];
+  for (const [source, to] of found) {
+    const from = originalPath(source);
+    const copy = exists(from) && isInside(from, source.dir);
+    const freed = copy ? fs.statSync(from).size : 0;
+    relinked.push({ key: source.key, id: source.id, from, to, freed });
+    if (options.dryRun) continue;
+    const page = path.join(source.dir, 'source.md');
+    const text = readText(page);
+    const line = /^original:.*$/m;
+    writeText(page, text.replace(line, `original: ${JSON.stringify(to)}`));
+    if (copy) {
+      fs.rmSync(from);
+      const dir = path.dirname(from);
+      if (exists(dir) && !fs.readdirSync(dir).length) fs.rmdirSync(dir);
+    }
+  }
+  return { relinked, missing: wanted.filter(s => !found.has(s)).map(s => `${s.key} (${s.id})`), scanned };
 }
 
 export type View = 'image' | 'layout' | 'screen' | 'filmstrip';
@@ -354,8 +420,8 @@ export function viewUnit(config: Config, source: Source, loc: string | undefined
 
 /**
  * Keeps a frame the write-up relies on: a copy in the source's exhibits folder, which is never cleared. The frames
- * folder is a cache, and a video over 300 MB is never copied into the library, so a kept frame is the only picture
- * sure to be there later.
+ * folder is a cache, and a video file stays on the owner's drive outside the library, so a kept frame is the only
+ * picture sure to be there later.
  */
 export function keepExhibit(config: Config, source: Source, loc: string, box?: string): string {
   const file = originalFile(source);

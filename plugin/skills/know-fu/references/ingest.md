@@ -6,7 +6,7 @@ Contents: what an ingest produces · what the library is for · what is worth ke
 
 When you finish, six things are true:
 
-1. The source is registered, with its original kept and its text extracted into units a citation can name.
+1. The source is registered, with its original kept or, for a recording, its place on the drive recorded, and its text extracted into units a citation can name.
 2. `source.md` maps the whole source: one heading per stretch, in order, each with a line saying what that stretch covers, and nothing left uncovered.
 3. Every idea in the source that is worth keeping has a home. It became a new principle, or it went into a principle the library already held, or it is a note under a principle. Nothing floats free.
 4. Each principle this source touched says, in its own file, why it holds, where it breaks, how well its logic stands up, what kind of support it has, and what this source brings to it.
@@ -113,7 +113,7 @@ There is no target number. A twenty-minute lesson may honestly hold three or fou
 
 Notes are the detail behind the principles: the things a practitioner looks up or decides by. One idea each. The unit is the idea, never the chapter, the page or the source. The kinds are in `format.md`.
 
-A note opens with its point, then the reasoning, then the specifics, then where it breaks. What must survive into a note: every number that matters, the order of steps, the exceptions, the author's distinctive terms, and a worked case when the source gives one. What stays out: motivation, repetition, background the reader already has, and the source's own order of presentation. Length is not the thing to economize: a note is read on purpose, by an agent that chose it. What keeps a note sharp is its boundary, one idea.
+A note opens with its point, then the reasoning, then the specifics, then where it breaks. What must survive into a note: every number that matters, the order of steps, the exceptions, the author's distinctive terms, and a worked case when the source gives one. What stays out: motivation, repetition, background the reader already has, and the source's own order of presentation. Length is not the thing to economize: a note is read on purpose, by an agent that chose it. What keeps a note sharp is its boundary, one idea. `kf_check` asks about a note over 2,000 words, because at that length it usually holds two ideas. The answer is a split, along the line where a reader would look up each part on its own, with each part keeping its full explanation. Never cut the reasoning, the steps or the cases to get under the number: the detail is what the owner reads notes for.
 
 A `method` note marks its decision points, because a procedure is easy to copy and hard to run. At each place where the practitioner has to choose, say what prompts the choice, what the options are, what decides between them, and how to tell it worked. Sources skip these all the time ("then pick your level"). When the source doesn't say how to choose, write that it doesn't. A gap named is worth more than a step that reads as complete.
 

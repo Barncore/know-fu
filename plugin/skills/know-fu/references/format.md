@@ -16,14 +16,14 @@ knowledge/<domain>/<topic>/notes/<name>.md
 sources/<id>/source.md
 sources/<id>/text.txt, units.json         the extraction; never edit
 sources/<id>/captions.txt                 a fetched video's own captions, when the page had them; never edit
-sources/<id>/original/                    the file as added; never edit
+sources/<id>/original/                    a document as added, or a fetched video; never edit
 sources/<id>/pages/, frames/              page images; a video's screen map, filmstrips and opened frames (a cache)
 sources/<id>/exhibits/                    video frames kept because a claim relies on them
 ideas/<name>.md
 inbox/<date>-<name>.md
 ```
 
-The library's git history holds every Markdown file and the extracted text. `original/`, `pages/`, `frames/` and `exhibits/` are left out of git: they sit in the folder. `pages/` and `frames/` can be made again from the original; `exhibits/` can't once a video has moved, so it is never cleared.
+The library's git history holds every Markdown file and the extracted text. `original/`, `pages/`, `frames/` and `exhibits/` are left out of git: they sit in the folder. An audio or video file on the owner's drive isn't copied: the source page's `original` field holds its full path, and `sha256` proves which file it was. `pages/` and `frames/` can be made again from the original; `exhibits/` can't once a video has moved, so it is never cleared.
 
 A domain is a broad area (audio, trading). A topic is a subject inside it (mixing, mastering). A principle is an idea that explains several specific things, and a note holds the detail behind principles. Names are lower-case words joined by hyphens. Every note, idea and source needs a name no other one has, because a bare `[[name]]` link finds it anywhere in the library. A principle's name only has to be its own within its topic.
 
@@ -217,6 +217,6 @@ What the idea is, why it might work given its premises, what would show it is wr
 
 Errors block a commit: malformed or unknown frontmatter, a link or citation that points at nothing, quoted words that aren't in the source, a cited key missing from a note's `sources`, a principle with no statement, Why, Breaks when or Merit, a principle whose `support` isn't one of the kinds, a principle with no evidence entry, an evidence entry that doesn't say how its source stands or cites nothing from it, a note naming a principle that doesn't exist, knowledge linking to an idea, a compiled source with placeholders or with pages no map entry covers, an exhibit record with no kept frame or no time in its heading, a screen citation at a moment no frame was opened, a page whose summary is still the placeholder, two things with one name, and a topic still laid out the way Know Fu was before 0.12.
 
-Warnings are judgment calls, each worded as the question to answer: a stretch of video where the screen changed three or more times and the map entry has no Frames line, a Frames line naming a frame nobody opened, a kept frame with no record, a screen citation whose frame isn't kept, a principle that cites a source it has no evidence entry for, a quotation of five words or more with no citation after it, a note under 80 or over 1,500 words, a summary over 60 words, a note under no principle, two notes with nearly the same title, a topic page too long to read whole, and a topic near 40 principles.
+Warnings are judgment calls, each worded as the question to answer: a stretch of video where the screen changed three or more times and the map entry has no Frames line, a Frames line naming a frame nobody opened, a kept frame with no record, a screen citation whose frame isn't kept, a principle that cites a source it has no evidence entry for, a quotation of five words or more with no citation after it, a note under 80 or over 2,000 words, a summary over 60 words, a note under no principle, two notes with nearly the same title, a topic page too long to read whole, and a topic near 40 principles.
 
 A library made before 0.12 is moved with `node <plugin>/engine/cli.ts migrate` (`--dry-run` shows what it would do). It moves each principle into its own file and renames `accounts/` to `notes/`. It can't judge, so it leaves each principle's `support`, Merit line and evidence entries as TODO for a reader to write.

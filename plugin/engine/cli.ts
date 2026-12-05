@@ -5,7 +5,7 @@
 //   node cli.ts new audio/mixing --title "Mixing" --summary "…"
 //   node cli.ts source add <file> --title "…" --authors "A; B" --year 2018 --key WKH
 //   node cli.ts read WKH p.67-80        node cli.ts read WKH p.112 --view image
-//   node cli.ts recall "how do I …" --topic audio/mixing --budget 6000
+//   node cli.ts recall "how do I …" --topic audio/mixing --budget 8000
 //   node cli.ts check --commit "ingest: …"
 import { loadConfig, requireHome } from './config.ts';
 import { initLibrary, scaffold } from './init.ts';
@@ -41,6 +41,7 @@ const HELP = `Know Fu command line. Commands:
   source add <file> | source list     register a source (--title, --authors "A; B", --year, --kind, --id, --key, --family, --url, --max-cost, --topic, --terms "a; b")
   source keep <key> <time>            keep a video frame as an exhibit (--box "x,y,w,h")
   source info <link>                  what a video link points at, before adding it (source add takes a link too)
+  source relink <folder>              point sources at their recordings in a folder, found by hash (--dry-run)
   check                               check the library (--commit "message", --errors-only)
   inbox --title "…" --body "…"        save something to the inbox
   pin [topic]                         pin a topic to a project (--project, --remove)
@@ -111,6 +112,7 @@ async function main() {
         family: text('family'),
         url: text('url'),
         max_cost: text('max_cost') ? Number(text('max_cost')) : undefined,
+        dry_run: flags.dry_run === true ? true : undefined,
       });
     case 'check':
       return out('kf_check', { commit: text('commit'), warnings: flags.errors_only ? false : undefined });
