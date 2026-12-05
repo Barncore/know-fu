@@ -9,7 +9,7 @@ import { search } from '../plugin/engine/search.ts';
 import { runTool } from '../plugin/engine/tools.ts';
 import { migrateLibrary } from '../plugin/engine/migrate.ts';
 import { fileSha } from '../plugin/engine/util.ts';
-import { NOTES, TOPIC, builtLibrary, freshLibrary, write } from './helpers.ts';
+import { NOTES, PRINCIPLES, TOPIC, builtLibrary, compileSource, freshLibrary, write } from './helpers.ts';
 
 const codes = (issues: { code: string }[]) => issues.map(i => i.code);
 
@@ -227,6 +227,44 @@ test('the checker catches what breaks a library', async () => {
       .map(e => e.message)
       .join(' ');
     for (const expected of [/Breaks when/, /Merit/, /support is "hunch"/, /doesn't say how the source stands/, /cites nothing from it/, /"ZZZ" isn't a source key/]) assert.match(slogan, expected);
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('a source that only restates stands by a citation under the entry it restates', async () => {
+  const fx = await builtLibrary();
+  try {
+    // A second work by the handbook's author, saying the same thing again.
+    const again = write(fx.dir, 'kiln-letters.md', '# Kiln letters\n\n## On cones\n\nA cone bends when it has taken in enough heat work, so read the cone and not only the pyrometer.\n');
+    await runTool('kf_source', { action: 'add', file: again, title: 'Kiln letters', authors: ['Mara Venn'], key: 'KLT' });
+    const letters = loadLibrary(fx.root).sources.find(s => s.key === 'KLT')!;
+    compileSource(fx.root, letters.id, [[`The whole letter [s.1-${letters.units.length}]`, 'Says again that a cone measures heat work. Nothing the handbook lacks.']]);
+    const topic = 'knowledge/ceramics/wood-firing';
+    const file = path.join(fx.root, topic, 'principles/heat-work-matures-ware.md');
+    const base = PRINCIPLES['heat-work-matures-ware'];
+    const under = (key: string, line: string) => base.replace(new RegExp(`(\\[${key} [^\\]]+\\]\\.\\n)`), `$1\n${line}\n`);
+    const errors = () => checkLibrary(fx.root).errors.filter(e => e.file.endsWith('heat-work-matures-ware.md')).map(e => e.message);
+
+    fs.writeFileSync(file, under('WKH', `**Restated in:** [KLT s.${letters.units.length}]`));
+    const report = checkLibrary(fx.root, { fix: true });
+    assert.deepEqual(report.errors, []);
+    // It counts as a source the principle rests on, and as the same origin as the entry it sits under.
+    assert.equal(report.stats.sources.find(s => s.key === 'KLT')!.principles, 1);
+    const page = fs.readFileSync(path.join(fx.root, topic, 'TOPIC.md'), 'utf8');
+    assert.match(page, /\(reasoned argument; 1 separate source; qualified by 1; 2 notes\)/);
+    assert.match(page, /- KLT: Mara Venn, "Kiln letters"/);
+    assert.equal(report.warnings.filter(w => /cites KLT/.test(w.message)).length, 0);
+
+    // A different person agreeing is a second observation, so it can't hide under someone else's entry.
+    fs.writeFileSync(file, under('ATK', `**Restated in:** [KLT s.${letters.units.length}]`));
+    assert.match(errors().join(' '), /KLT is listed under "Restated in" in the entry for ATK, but the two don't share a family/);
+    // One place per principle: an entry or a citation, never both.
+    fs.writeFileSync(file, under('WKH', `**Restated in:** [KLT s.${letters.units.length}]`) + `\n### KLT: states it\n\nThe letter says a cone bends when it has taken in enough heat work [KLT s.${letters.units.length}].\n`);
+    assert.match(errors().join(' '), /KLT has its own entry and is also listed under "Restated in"/);
+    // The citation never stands in for the entry's own words.
+    fs.writeFileSync(file, base.replace(/The handbook gives the mechanism[^\n]*\n/, `**Restated in:** [KLT s.${letters.units.length}]\n`));
+    assert.match(errors().join(' '), /the entry for WKH cites nothing from it/);
   } finally {
     fx.cleanup();
   }
