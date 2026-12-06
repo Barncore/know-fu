@@ -219,6 +219,7 @@ Tell the owner, briefly:
 - which principles are new, and which the source added to, sharpened, qualified or disputed, each with its kind of support
 - anything you judged weak, and why: the owner would sooner hear "this is one teacher's assertion" now than find out later
 - which notes were written and revised, by name
+- which pictures you showed, or why none when the source had figures or kept frames
 - what the source leaves open, and what to read next to close it
 - what the fresh reader found and what you changed because of it
 - anything you could not read or verify

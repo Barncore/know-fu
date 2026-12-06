@@ -27,7 +27,7 @@ Reason from the principles, and reach for notes when a decision needs a number, 
 
 ## Ingesting a source
 
-Only in the home session. Read [ingest.md](references/ingest.md) and [format.md](references/format.md) first, every time, and [video.md](references/video.md) too when the source is a video with a screen: the method is what makes an ingest extract and weigh ideas instead of retelling the source, and the checker enforces the format.
+Only in the home session. Read [ingest.md](references/ingest.md) and [format.md](references/format.md) first, every time, and [video.md](references/video.md) too when the source is a video with a screen: the method is what makes an ingest extract and weigh ideas instead of retelling the source, and the checker enforces the format. After a compaction, when the conversation carries on from a summary, read them again, whole, before you write anything more: the host keeps this page and drops those.
 
 An ingest is finished when every idea worth keeping has become a principle, gone into one the library already held, or become a note under one; each principle touched says how well its logic holds and what this source brings to it; the source is mapped end to end; and `kf_check` passes and is committed. A source that adds little is a fine result when you say why.
 
