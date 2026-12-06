@@ -52,7 +52,9 @@ Docs and tool text call each thing by one name: domain, topic, principle, note, 
 
 ## Branches
 
-`main` is the official version and `staging` is where work lands first. Commit and push to `staging` unless the owner says to push to `main`. When the owner says `main`, push `staging` too so the two stay level, tag the version on `main` as `v<version>`, and push the tag. Merge with a merge commit, never a squash. Commits use the repository's configured identity.
+`main` is the only standing branch. Commit work on `main` and leave it unpushed until the owner says to push: a push makes the work the official public version, and the owner's installed copy updates from it. When a push carries a new version, tag `main` as `v<version>` and push the tag. Tags are how the owner goes back to an earlier version, so a pushed tag stays where it is. Commits use the repository's configured identity.
+
+A change that will take days, and that the owner shouldn't run until it's finished, gets a temporary branch off `main`. Tell the owner when you open it, merge it back with a merge commit so its commits stay in the history, and delete it once merged. Until 7 December 2026 a second standing branch, `staging`, took work before `main`. The owner dropped it because every release reached `main` within the hour, and the tags already cover going back.
 
 `records-engine-0.5` holds the 0.5 engine as it was on 20 October 2026. Don't merge it anywhere.
 

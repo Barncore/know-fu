@@ -6,6 +6,15 @@ Entries before 0.6.0 describe the earlier engine, and the files and tools they n
 
 ## Unreleased
 
+### 2026-12-07 - One branch: `staging` is dropped
+
+Why: the owner asked what `staging` was for and whether it was needed. It was set up on 6 October as the place where work lands before it's official. A day later the owner hoped it could also keep the previous version to go back to, until it was clear that git's history and the release tags already do that. Since 24 November every release has reached `main` within an hour of landing on `staging`, so the branch held nothing `main` didn't, and "push to `main`" quietly meant two pushes. The owner chose to drop it.
+
+- AGENTS.md "Branches": work is committed on `main` and pushed when the owner says. A push that carries a new version is tagged. A change that takes days gets a temporary branch, merged with a merge commit and deleted.
+- What it no longer does: there is no branch an agent can push unfinished work to without making it official. Until the owner says push, new commits are only on the owner's drive.
+- The `staging` branch is deleted on GitHub. Every commit on it is in `main`. A clone that follows `staging` moves over with `git switch main`.
+- Documentation only. No version change, because nothing under `plugin/` changed.
+
 ### 2026-12-07 - 0.15.1: the guides are read again after a compaction
 
 Why: a 51-video course ingest in the owner's library finished with frames kept and cited and no picture shown, and with 13 older principles that gained a second teacher's evidence and were never reread with both in hand. Both rules were in the guides. Two checker warnings were proposed. The owner asked whether the rules had dropped out of context instead, and the ingest session's transcript shows they had. The decision is in the north star under 7 December.
