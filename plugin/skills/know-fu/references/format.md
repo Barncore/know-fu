@@ -9,7 +9,7 @@ The Markdown files are the library. There is no other copy. `kf_check` holds the
 ```
 INDEX.md                                  generated
 log.md                                    one line per change, written on commit
-knowledge/<domain>/DOMAIN.md
+knowledge/<domain>/DOMAIN.md              what the domain covers and what holds across its topics
 knowledge/<domain>/<topic>/TOPIC.md       the front page: the frame, then every principle in a line
 knowledge/<domain>/<topic>/principles/<id>.md
 knowledge/<domain>/<topic>/notes/<name>.md

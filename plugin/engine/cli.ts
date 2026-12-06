@@ -36,7 +36,7 @@ const HELP = `Know Fu command line. Commands:
   new <domain>[/<topic>]              create a domain or topic page to fill in (--title, --summary)
   brief [topic]                       library overview, or one topic's frame and principles
   recall "<question>"                 answer material (--topic, --budget, --gists, --ideas)
-  read <ref> [loc]                    a note, topic, source, or source text (--view image|layout|screen|filmstrip, --box "x,y,w,h")
+  read <ref> [loc]                    a note, topic, domain page, source, or source text (--view image|layout|screen|filmstrip, --box "x,y,w,h")
   connect <from> [to]                 how two ideas link
   source add <file> | source list     register a source (--title, --authors "A; B", --year, --kind, --id, --key, --family, --url, --max-cost, --topic, --terms "a; b")
   source keep <key> <time>            keep a video frame as an exhibit (--box "x,y,w,h")

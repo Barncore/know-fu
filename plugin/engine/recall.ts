@@ -4,8 +4,8 @@ import path from 'node:path';
 import type { Config } from './config.ts';
 import type { Semantic } from './embed.ts';
 import { asList, asText } from './frontmatter.ts';
-import { backing, evidenceKeys, imageFiles, noteBySlug, notePrinciples, notesUnder, isRetired, resolveLink, sourceByKey, sourceLabel, topicByPath } from './library.ts';
-import type { Doc, Note, Library, Principle, Topic } from './library.ts';
+import { DOMAIN_PLACEHOLDER, backing, evidenceKeys, imageFiles, noteBySlug, notePrinciples, notesUnder, isRetired, resolveLink, sourceByKey, sourceLabel, topicByPath } from './library.ts';
+import type { Doc, Domain, Note, Library, Principle, Topic } from './library.ts';
 import { search } from './search.ts';
 import type { Hit } from './search.ts';
 import { findSource, readUnits, viewUnit } from './sources.ts';
@@ -24,6 +24,18 @@ function requireTopic(lib: Library, ref: string): Topic {
   const topic = topicByPath(lib, ref);
   if (!topic) fail('NOT_FOUND', `No topic "${ref}". Topics: ${lib.topics.map(t => t.path).join(', ') || 'none yet'}.`);
   return topic;
+}
+
+/** The domain a bare name opens. A note, a topic, a source or an idea that answers to the name keeps it, as it did before domains could be read. */
+function domainNamed(lib: Library, ref: string): Domain | undefined {
+  const taken = noteBySlug(lib, ref) || topicByPath(lib, ref) || lib.sources.some(s => s.id === ref || s.key === ref.toUpperCase()) || lib.ideas.some(i => i.slug === ref);
+  return taken ? undefined : lib.domains.find(d => d.name === ref);
+}
+
+/** Whether a domain page says anything beyond its title and the sentence it was created with. */
+function domainSays(domain: Domain): boolean {
+  const said = domain.body.replace(/^\s*# .*(\n|$)/, '').trim();
+  return said !== '' && said !== DOMAIN_PLACEHOLDER;
 }
 
 // ---- brief ----
@@ -65,6 +77,8 @@ export function brief(lib: Library, topicRef?: string): string {
       const notes = lib.notes.filter(a => a.topic === t.path && !isRetired(a));
       out.push(`- \`${t.path}\`: ${asText(t.fm.summary)} (${t.principles.length} principles, ${notes.length} notes)`);
     }
+    // Named only when the page has something to say and its name opens it, so the line never sends a reader to the wrong thing.
+    if (domainSays(domain) && domainNamed(lib, domain.name)) out.push(`The domain page says what holds across these topics: kf_read ref "${domain.name}".`);
     out.push('');
   }
   if (lib.sources.length) out.push(`Sources: ${lib.sources.map(s => `${s.key} (${asText(s.fm.title)}${asText(s.fm.status) === 'compiled' ? '' : ', ' + asText(s.fm.status)})`).join('; ')}.`);
@@ -366,6 +380,8 @@ export function read(lib: Library, config: Config, options: ReadOptions, guides?
   if (idea) return { text: readText(idea.file) };
   const bySlug = topicByPath(lib, ref);
   if (bySlug) return { text: brief(lib, bySlug.path) };
+  const domain = domainNamed(lib, ref);
+  if (domain) return { text: readText(domain.file) };
   const near = search(lib, ref.replace(/-/g, ' '), { tiers: ['note', 'principle', 'topic'], limit: 5 });
   fail('NOT_FOUND', `Nothing is named "${ref}".${near.length ? ` Close: ${near.map(h => h.ref).join(', ')}.` : ''}`);
 }

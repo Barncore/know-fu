@@ -95,6 +95,8 @@ export type Idea = Doc & { slug: string };
 export type MapEntry = { title: string; line: number; range: string; from: number; to: number; text: string };
 export type Source = Doc & { id: string; dir: string; key: string; units: Unit[]; sourceWords: number; map: MapEntry[]; sections: Section[] };
 export type Domain = Doc & { name: string; dir: string };
+/** The sentence a new domain page is created with. A page that holds only this has nothing to tell a reader yet. */
+export const DOMAIN_PLACEHOLDER = 'What this domain covers, and any principle that holds across its topics.';
 /** `text` is trimmed for reading. `raw` keeps every line, so nested headings report true line numbers. */
 export type Section = { title: string; line: number; text: string; raw: string };
 

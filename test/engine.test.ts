@@ -549,6 +549,30 @@ test('brief, read and connect', async () => {
   }
 });
 
+test('a domain page opens by the domain name, and the overview points at it once it says something', async () => {
+  const fx = await builtLibrary();
+  try {
+    checkLibrary(fx.root, { fix: true });
+    const page = (body: string) => `---\ntype: domain\ntitle: Ceramics\nsummary: Making and firing pottery.\nupdated: 2026-11-10\n---\n# Ceramics\n${body}`;
+    // The fixture's page is a title and nothing more, so the overview has nothing to point at.
+    assert.doesNotMatch((await runTool('kf_brief', {})).text, /kf_read ref "ceramics"/);
+    assert.match((await runTool('kf_read', { ref: 'ceramics' })).text, /^---\ntype: domain/);
+    // So is a page that still holds the sentence a new domain is created with.
+    write(fx.root, 'knowledge/ceramics/DOMAIN.md', page('\nWhat this domain covers, and any principle that holds across its topics.\n'));
+    assert.doesNotMatch((await runTool('kf_brief', {})).text, /kf_read ref "ceramics"/);
+    write(fx.root, 'knowledge/ceramics/DOMAIN.md', page('\nVenn and Carrow both write of maturity and mean different things by it.\n'));
+    assert.match((await runTool('kf_read', { ref: 'ceramics' })).text, /^---\ntype: domain[\s\S]*mean different things by it/);
+    assert.match((await runTool('kf_brief', {})).text, /`ceramics\/wood-firing`: [^\n]*\n[^\n]*kf_read ref "ceramics"/);
+    // A topic path still opens the topic, and a name that already opened something keeps opening it.
+    assert.match((await runTool('kf_read', { ref: 'ceramics/wood-firing' })).text, /^# Wood firing/);
+    write(fx.root, 'knowledge/ceramics/wood-firing/notes/ceramics.md', NOTES['hold-at-cone-9']);
+    assert.match((await runTool('kf_read', { ref: 'ceramics' })).text, /^---\ntype: note/);
+    assert.doesNotMatch((await runTool('kf_brief', {})).text, /kf_read ref "ceramics"/, 'the overview never names a ref that opens something else');
+  } finally {
+    fx.cleanup();
+  }
+});
+
 test('only the home session changes the library; any session can save to the inbox', async () => {
   const fx = await builtLibrary();
   try {

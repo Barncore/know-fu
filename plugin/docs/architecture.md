@@ -24,6 +24,8 @@ Know Fu 0.6 takes a third shape, the one an expert's knowledge has: a few princi
 
 Each layer is an entry point. A broad design task starts at the topic page. A precise lookup goes straight to a principle, a note or a page.
 
+Above the topics, each domain has a page of its own, `knowledge/<domain>/DOMAIN.md`, written by the compiler: what the domain covers and what holds across its topics. `kf_brief` names it in the library overview once it says something, and `kf_read` opens it by the domain's name. A note, topic, source or idea that already answers to that name opens instead, so no name changed what it opens when domains became readable.
+
 The layers depend on each other in one useful way. The agent can compress hard when it writes notes because the source text is still there underneath. Nothing is lost by leaving common knowledge and the author's repetition in the source.
 
 ## What gets stored: the delta

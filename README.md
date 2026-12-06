@@ -78,7 +78,7 @@ Know Fu runs when you invoke it: `/know-fu:know-fu` in Claude Code, `$know-fu` i
 | `kf_status`  | Where the library is, what it holds, and what this session may do                                             |
 | `kf_brief`   | What the library covers, or one topic's frame and principles                                                  |
 | `kf_recall`  | For a question: the principles in play, the best notes, what disputes them, and where the sources speak to it |
-| `kf_read`    | One principle, note or source page in full, including page images and video frames                            |
+| `kf_read`    | One principle, note, domain page or source page in full, including page images and video frames               |
 | `kf_connect` | How two ideas link                                                                                            |
 | `kf_source`  | Add a book, paper, recording or video link                                                                    |
 | `kf_check`   | Check the whole library and commit                                                                            |

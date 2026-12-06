@@ -4,7 +4,7 @@ The owner uses this library to make things: tools, strategies, courses, videos, 
 
 ## Principles first, specifics on demand
 
-Start work in a subject by loading its topic page with `kf_brief`. The page is short on purpose. It gives you the field's frame and its principles, and it tells you what the library can answer, which matters because you can't ask for what you don't know is there.
+Start work in a subject by loading its topic page with `kf_brief`. The page is short on purpose. It gives you the field's frame and its principles, and it tells you what the library can answer, which matters because you can't ask for what you don't know is there. When the work spans several topics, or you can't tell which topic holds the answer, read the domain page first with `kf_read` and the domain's name: it says what holds across the topics, which no topic page can.
 
 Then work the way an expert does. Frame the task in terms of the principles: which ones bear on it, and which pull against each other here. When a decision leans on one principle, open its file with `kf_read` ref "domain/topic#id": it holds the reasoning, the limits, how well the logic stands up, what each source brings, and the notes under it. When a decision needs a number, a procedure or a case, fetch it: `kf_recall` with the specific question, or `kf_read` on a note named in that file. Keep fetches narrow. A few notes that bear on the decision serve better than many that are merely about the subject; loosely related text is the kind of context that degrades reasoning most.
 

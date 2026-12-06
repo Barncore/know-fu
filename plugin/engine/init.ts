@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { configPath, saveConfig } from './config.ts';
 import { formatFrontmatter } from './frontmatter.ts';
+import { DOMAIN_PLACEHOLDER } from './library.ts';
 import { exists, fail, isSlug, readText, today, writeText } from './util.ts';
 
 const README = `# Know Fu library
@@ -97,7 +98,7 @@ export function scaffold(root: string, ref: string, title?: string, summary?: st
     writeText(
       domainFile,
       formatFrontmatter({ type: 'domain', title: topic ? cap(domain) : (title ?? cap(domain)), summary: topic ? 'TODO: one line on what this domain covers.' : (summary ?? 'TODO: one line on what this domain covers.'), updated: today() }) +
-        `\n# ${cap(domain)}\n\nWhat this domain covers, and any principle that holds across its topics.\n`,
+        `\n# ${cap(domain)}\n\n${DOMAIN_PLACEHOLDER}\n`,
     );
     made.push(`knowledge/${domain}/DOMAIN.md`);
   }

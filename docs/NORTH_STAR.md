@@ -75,6 +75,13 @@ The seven rules that follow:
 
 Newest first. Each entry is the owner's decision unless it says otherwise.
 
+### 7 December 2026: the domain page is readable from any project
+
+The entry below makes every ingest keep the domain page current. The session that wrote it then found that only a session opened in the library folder could read the page: `kf_read` had no path to it, and `kf_brief` showed its one-line summary. The projects where the library gets used reach it through the tools alone. The owner asked what the change would achieve and why it was worth doing, and said to build it.
+
+- **`kf_read` opens a domain page by the domain's name,** and the library overview names the page once it says something.
+- **The agent's choices, his to overrule.** A note, topic, source or idea that already answers to a name keeps it, so nothing that resolved before resolves differently. The overview gains one line and the page is loaded only when a session asks for it, where folding it into every overview would cost each orientation about 1,500 words a domain in his library. `INDEX.md`, links and `SKILL.md` are left as they were.
+
 ### 7 December 2026: a long ingest ends by looking across the whole
 
 After the same 51-video course was repaired by hand, the owner asked whether an ingest should end with a pass that weaves the source into the rest of the library, whether the plugin already had one, and whether it was worth adding. He said why it matters (punctuation tidied):

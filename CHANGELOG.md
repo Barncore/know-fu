@@ -6,6 +6,20 @@ Entries before 0.6.0 describe the earlier engine, and the files and tools they n
 
 ## Unreleased
 
+### 2026-12-07 - 0.16.0: a domain page can be read through the tools
+
+Why: 0.15.2 tells every ingest to keep the domain page current, and no read path returned it. `kf_read` opened a note, a principle, a topic, a source, an idea, the index or a guide, and answered a domain's name with `NOT_FOUND`. `kf_brief` printed the domain's one-line summary and nothing else from the page. A session opened in the library folder could read the file from disk. A session in any other project, which is where the library gets used, couldn't see what the page says across topics. The owner asked what the change was for, and chose to build it.
+
+- **`kf_read` opens a domain page by the domain's name.** It returns the file as written. A note, a topic, a source or an idea that already answers to that name still opens first, so no ref changed what it opens.
+- **The library overview points at it.** `kf_brief` with no topic prints one line under a domain's topics, naming the ref. The line appears only when the page says something beyond its title and the sentence a new domain is created with, and only when the name opens the page, so it never sends a reader to something else.
+- **Guides and docs.** `use.md`: read the domain page first when the work spans topics or the topic isn't obvious. `format.md`'s layout says what the page holds. `ingest.md`, stage 5: the reason for revising the page now says `kf_brief` sends readers on to it. `architecture.md`, the README's tool table and the command line's help name it.
+- What it no longer does: a domain's name no longer ends in `NOT_FOUND` with a list of close matches. Nothing else is removed.
+- Library impact: none to the files. Where a domain page has been written, the overview is one line longer for that domain.
+- Tests: 43 pass, one new. It was run against the 0.15.2 engine first and failed there with `NOT_FOUND`. It covers a page with only a title, a page still holding the sentence it was created with, a written page, a topic path that still opens the topic, and a note that shares the domain's name and keeps it.
+- Tried on the owner's library, read only: the domain's name returns the whole page, 1,544 words; the overview gains the one line; a topic path and a bare topic name open what they opened before; an unknown name still fails with close matches.
+- Not changed: `INDEX.md` still lists a domain by its title and summary with no link to its page, a `[[link]]` can't point at a domain page, and `SKILL.md` doesn't name the page, since it is over its word aim already.
+- Documentation impact: `references/use.md`, `references/format.md`, `references/ingest.md`, `plugin/docs/architecture.md`, `README.md`, `docs/NORTH_STAR.md`.
+
 ### 2026-12-07 - 0.15.2: a long ingest ends with one pass across the whole source
 
 Why: after a 51-lesson course in his library was repaired by hand, the owner asked whether Know Fu has a closing step that ties a finished source into the rest of the library. It has three places that connect: stage 5 "Connect", "The second source and after" and "A source that restates". In a long ingest each runs once per span and looks out from that span's pages. Each gap the repair found was checked against 0.15.1's guides before anything was written. Stage 5 already asks each span to look at other topics, and that sentence was out of context for most of the ingest, which 0.15.1's reread after a compaction addresses. What no guide had was a look across the finished whole, a stage that revises the domain page, or a rule for how far a sentence saying a source leaves something out may reach. The record, with what was measured and not built, is in the north star under 7 December.

@@ -205,7 +205,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'kf_read',
     description:
-      'One thing in full. ref is a note name, a topic path, "domain/topic#principle-id" (that principle in full; a note or principle comes with any pictures it shows), a source key or id, an idea name, "index", or "guide:ingest", "guide:video", "guide:format", "guide:use". With a source and loc ("p.67-80", "s.3", "12:30-20:00") it returns the original text; add view "image" for a page image or the video frame at that second, "layout" for a table-preserving reading of a PDF page. For a video: view "filmstrip" (loc a sheet number, or none to list them) shows the moments the screen changed, and view "screen" shows the settled picture for the sentence spoken at loc.',
+      'One thing in full. ref is a note name, a topic path, "domain/topic#principle-id" (that principle in full; a note or principle comes with any pictures it shows), a source key or id, an idea name, a domain name (the page of that domain, which says what holds across its topics; a note, topic, source or idea of the same name opens instead), "index", or "guide:ingest", "guide:video", "guide:format", "guide:use". With a source and loc ("p.67-80", "s.3", "12:30-20:00") it returns the original text; add view "image" for a page image or the video frame at that second, "layout" for a table-preserving reading of a PDF page. For a video: view "filmstrip" (loc a sheet number, or none to list them) shows the moments the screen changed, and view "screen" shows the settled picture for the sentence spoken at loc.',
     inputSchema: {
       type: 'object',
       required: ['ref'],
