@@ -6,6 +6,20 @@ Entries before 0.6.0 describe the earlier engine, and the files and tools they n
 
 ## Unreleased
 
+### 2026-12-07 - 0.15.1: the guides are read again after a compaction
+
+Why: a 51-video course ingest in the owner's library finished with frames kept and cited and no picture shown, and with 13 older principles that gained a second teacher's evidence and were never reread with both in hand. Both rules were in the guides. Two checker warnings were proposed. The owner asked whether the rules had dropped out of context instead, and the ingest session's transcript shows they had. The decision is in the north star under 7 December.
+
+- **`SKILL.md` says to read the guides again after a compaction.** One sentence under "Ingesting a source": after a compaction, when the conversation carries on from a summary, read `ingest.md`, `format.md` and `video.md` again, whole, before writing anything more, because the host keeps `SKILL.md` and drops those.
+- **What the transcript shows.** Eight automatic compactions during the ingest. After each, the host attached `SKILL.md` again and nothing else. The guides were read whole at the start and once more after the first compaction, and the second compaction came five minutes after that read. Eleven of the thirteen older principles got their new evidence entries eleven minutes after it, with no guide in context, and no picture was written until the repair a day later. `SKILL.md` already said to read the guides "first, every time". That sentence was in context after every compaction and prompted one whole read, which is why the new one names the compaction. In a three-video ingest the day before, the agent read the part of `format.md` that holds "Pictures" straight after a compaction and wrote its first picture eleven minutes later.
+- **The ingest report names the pictures.** `ingest.md`, "The report": which pictures were shown, or why none when the source had figures or kept frames. The owner found the missing pictures by reading the library a day after the report.
+- **No checker change.** The warnings were measured against the owner's library and its git history and not built, the owner's choice. The measurements are in the north star, in case the sentence turns out not to be enough.
+- What it no longer does: nothing removed.
+- Library impact: none. The owner's library was repaired by hand before this change: pictures shown for that course, and the thirteen principles reread. Two earlier teachers' sources still have kept frames that are cited and never shown, 608 and 41 of them.
+- Tests: 42 pass, none new, since the engine is unchanged.
+- Not tested: the sentence has not been tried on a long ingest. What would show it works is, in the next long ingest's transcript, a whole read of each guide after every compaction. `SKILL.md` is 960 words, over the 900 the repository aims for and far under the 5,000 tokens a host keeps.
+- Documentation impact: `SKILL.md`, `references/ingest.md`, `docs/NORTH_STAR.md`, `LESSONS.md`.
+
 ### 2026-12-06 - 0.15.0: commits that hold only their own work, a short lock, quotations held to their moment
 
 Why: three long video ingests in the owner's library, from 2 to 5 December, left seventeen findings. Each was checked against 0.14.0 first, and the owner chose what to build. The decision, with what was left out and why, is in the north star under 6 December.

@@ -2,6 +2,10 @@
 
 Things this project learned the hard way, newest first. Each one says what happened and what to do differently.
 
+## 2026-12-07 - Before adding a check for a missed rule, find out whether the agent could see the rule
+
+A long ingest missed two rules the guides state, and two sessions in a row proposed checker warnings for them, the second with measurements. The owner asked whether the rules had dropped out of context. Nobody had looked. The session's transcript answered in minutes: it records every compaction and every file read with its time. It showed eight compactions, the guides read whole twice, and the missed work done eleven minutes after a compaction with no guide loaded. The two warnings would have brought back the two rules someone noticed were missed, and none of the other rules that were out of context with them. When an agent misses a rule, look first at whether the rule was in front of it: when the conversation was compacted, when each guide was last read, and what the host attaches again afterwards, which is `SKILL.md` and not the files under `references/`. A check is for a rule the agent could see and still got wrong.
+
 ## 2026-12-06 - Run a new test against the code before the change
 
 The first test written for 0.15.0's quotation check passed on 0.14.0 too. The fixture's transcript joins its first two cues into one line, so the sentence the test cited "wrongly" sat inside the one-sentence tolerance, and the test proved nothing about the change. Running each new test against an archive of the previous release (`git archive HEAD` into a scratch folder) showed it, and the case was moved to words from the first line cited two lines later. A new test that also passes on the old code is testing the fixture, so run it there before trusting it.
