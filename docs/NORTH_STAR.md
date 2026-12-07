@@ -75,6 +75,14 @@ The seven rules that follow:
 
 Newest first. Each entry is the owner's decision unless it says otherwise.
 
+### 7 December 2026: the engine moves and renames, and frontmatter is YAML any reader takes
+
+The owner asked how well his topics stood and what it would cost to re-carve them. Every topic in his first domain had been made by one source's own chapter, rules that cut across subjects sat under whichever chapter taught them, and the cost of moving anything was all in links: the busiest principle was linked from 53 files. He said a tool for it was a good idea and to build it, and to check it independently once built. The same day he opened the library in Obsidian and found about half of one domain's notes shown as raw text, because a summary with a colon in it is not YAML until it is quoted.
+
+- **A move is the engine's job, and what the words mean stays the reader's.** `cli.ts move` carries a note, a principle or a topic to a new address with every reference kept, proves it, and lists the hand-written lines that may now be on the wrong page.
+- **A page's frontmatter is YAML any reader takes.** The files are opened by other tools than this engine, so `kf_check` adds the quotes a strict reader needs.
+- **The agent's choices, his to overrule.** The move is a shell command and not a tool, since a tool's description loads into every session. It commits itself with only the files it changed, and waits while one of them holds uncommitted edits. A fold leaves the emptied topic's page in place for a reader to fold in and delete. The checker quotes a value only where YAML would refuse it or cut it short, and leaves dates and numbers as they are.
+
 ### 7 December 2026: the domain page is readable from any project
 
 The entry below makes every ingest keep the domain page current. The session that wrote it then found that only a session opened in the library folder could read the page: `kf_read` had no path to it, and `kf_brief` showed its one-line summary. The projects where the library gets used reach it through the tools alone. The owner asked what the change would achieve and why it was worth doing, and said to build it.

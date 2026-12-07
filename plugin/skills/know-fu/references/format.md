@@ -1,6 +1,6 @@
 # The library's file format
 
-Contents: layout · frontmatter · the topic page · a principle · a note · citations and quotes · links and connections · the source page · ideas · what the checker enforces.
+Contents: layout · frontmatter · the topic page · a principle · a note · citations and quotes · links and connections · moving and renaming · pictures · the source page · ideas · what the checker enforces.
 
 The Markdown files are the library. There is no other copy. `kf_check` holds the format, so write freely and let it tell you what it needs.
 
@@ -31,7 +31,7 @@ A domain is a broad area (audio, trading). A topic is a subject inside it (mixin
 
 ## Frontmatter
 
-A strict subset of YAML: each key holds one string or one list, on one line or as `- item` lines. Mappings, nesting and block scalars are refused. Quote a string that contains a colon followed by a space, or that starts with a bracket or a quote mark.
+A strict subset of YAML: each key holds one string or one list, on one line or as `- item` lines. Mappings, nesting and block scalars are refused. A string that contains a colon followed by a space, or a space followed by `#`, needs double quotes, because a strict YAML reader such as Obsidian otherwise refuses the whole block and shows the page with no properties. `kf_check` adds those quotes when they are missing. Quote a string yourself when it starts with a bracket or a quote mark, which here mean a list and a quoted string.
 
 | File | Required | Optional |
 |---|---|---|
@@ -185,6 +185,12 @@ Text in double quotes immediately before a citation is a quotation, and the chec
 `[[name]]` links a note, idea or source. `[[domain/topic]]` links a topic. `[[domain/topic#principle-id]]` links a principle, `[[topic#principle-id]]` works when the topic's name is unique, and `[[#principle-id]]` links a principle in the same topic.
 
 A link in running text is a mention. A link in a bullet under `## Connections` is a typed connection: the bullet starts with one of `depends on`, `supports`, `qualifies`, `conflicts with`, `example of`, `extends`, `see also`, then the link, then a colon and the reason. The reason is the point: say what the connection is. `qualifies` and `conflicts with` matter most, because recall always shows a note that disputes or qualifies what it loads. Connections work the same in a principle file and in a note, and `kf_connect` walks them in both directions.
+
+## Moving and renaming
+
+A principle's address includes its topic, so moving a file by hand breaks every link and `principles` entry that names it. From the home session, `node <plugin>/engine/cli.ts move <from> <to>` moves or renames a note (by its name), a principle (`domain/topic#id`) or a topic (`domain/topic`). Several pairs in one call are one change, and `move` alone lists the forms a destination takes. It rewrites every link, `principles` entry, premise and pin, proves that each still reaches what it reached, and commits itself with only the files it changed, so it waits while one of them holds uncommitted edits. `--dry-run` shows every line first, `--create` makes a destination topic, and `--fold` empties one topic into another.
+
+It carries addresses and never meaning. Its output ends with what it leaves to you: a new topic's summary and Frame, and the lines of each topic page and domain page that were written about what moved, which may now belong on another page. After `--fold` the emptied topic's page stays: fold what it says into the other page by hand, then delete its folder.
 
 ## Pictures
 

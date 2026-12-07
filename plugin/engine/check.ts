@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { asList, asText } from './frontmatter.ts';
+import { asList, asText, requoteFrontmatter } from './frontmatter.ts';
 import {
   CITE,
   CONNECTION_VERBS,
@@ -18,6 +18,7 @@ import {
   imageFiles,
   parseEvidenceHead,
   sourceName,
+  notePrinciple,
   notePrinciples,
   notesUnder,
   originalPath,
@@ -421,7 +422,7 @@ export function checkLibrary(root: string, options: { fix?: boolean } = {}): Rep
     if (!frame?.text) add({ level: 'error', code: 'topic', message: `${frame ? 'the "## Frame" section is empty' : 'no "## Frame" section'}: write a few paragraphs on how this subject hangs together` });
     if (!topic.principles.length) add({ level: notes.length ? 'error' : 'warn', code: 'topic', message: 'no principles yet: each one is a file in this topic\'s principles/ folder' });
     if (topic.principles.length > LIMITS.principlesMax)
-      add({ level: 'warn', code: 'topic-size', message: `${topic.principles.length} principles. Near ${LIMITS.principlesMax} a topic usually holds two or three subjects: look for groups of principles that link to each other more than to the rest, and split the topic along them.` });
+      add({ level: 'warn', code: 'topic-size', message: `${topic.principles.length} principles. Near ${LIMITS.principlesMax} a topic usually holds two or three subjects: look for groups of principles that link to each other more than to the rest, and split the topic along them. "node <plugin>/engine/cli.ts move" carries principles and notes to another topic with every link kept.` });
     const size = tokens(topic.body);
     if (size > LIMITS.topicTokens) add({ level: 'warn', code: 'topic-size', message: `about ${size} tokens. The topic page is meant to be read whole; move detail into notes or split the topic.` });
     for (const p of topic.principles) principleIssues(lib, p, keys, adder(p.rel));
@@ -446,9 +447,10 @@ export function checkLibrary(root: string, options: { fix?: boolean } = {}): Rep
     if (basis === 'source' && cited.size === 0) add({ level: 'error', code: 'citation', message: 'basis is "source" but the text cites nothing. Cite where each specific comes from, like [KEY p.12].' });
     if (isRetired(note)) continue;
     for (const p of notePrinciples(note)) {
-      const [ref, id] = p.includes('#') ? p.split('#') : [note.topic, p];
+      const ref = p.includes('#') ? p.split('#')[0] : note.topic;
       const home = lib.topics.find(t => t.path === ref);
-      if (!home?.principles.some(x => x.id === id))
+      // The same reading a move uses to carry this entry to a new address, so the two can't come apart.
+      if (!notePrinciple(lib, note, p))
         add({ level: 'error', code: 'principle', message: `principles lists "${p}", but ${ref} has no principle with that id${home ? ` (it has: ${home.principles.map(x => x.id).join(', ') || 'none'})` : ''}` });
     }
     if (!notePrinciples(note).length && topic) add({ level: 'warn', code: 'orphan', message: 'this note names no principle. Which principle is it a case of? If none fits, the topic may be missing one.' });
@@ -715,6 +717,12 @@ export function libraryIndex(lib: Library): string {
 export function applyFixes(root: string): string[] {
   const fixed: string[] = [];
   let lib = loadLibrary(root);
+  // Frontmatter first: a value this engine reads whole and YAML refuses gets its quotes. The values read the same
+  // afterwards, so the library loaded above still stands.
+  const pages = [...lib.domains, ...lib.topics.filter(t => !t.legacy), ...lib.topics.flatMap(t => t.principles), ...lib.notes, ...lib.sources, ...lib.ideas, ...lib.inbox];
+  for (const page of pages) {
+    if (writeIfChanged(page.file, requoteFrontmatter(readText(page.file)))) fixed.push(`${page.rel}: frontmatter values quoted, so any YAML reader takes the block`);
+  }
   for (const topic of lib.topics) {
     // A topic page from before 0.12 holds its principles as written text. Nothing here may overwrite that.
     if (topic.legacy) continue;
@@ -733,8 +741,8 @@ export function applyFixes(root: string): string[] {
 
 // ---- committing ----
 
-function git(root: string, args: string[]) {
-  return spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+function git(root: string, args: string[], input?: string) {
+  return spawnSync('git', args, { cwd: root, encoding: 'utf8', ...(input === undefined ? {} : { input }) });
 }
 
 /**
@@ -765,10 +773,15 @@ export function commitLibrary(root: string, message: string, only?: string[], ac
   fs.appendFileSync(log, exists(log) ? line : `# Library log\n\nOne line per change, oldest first.\n\n${line}`);
   // A library's first commit takes everything in it, whoever makes it.
   const paths = only && !fresh ? [...only, ...touched] : null;
-  git(root, ['add', '-A', ...(paths ? ['--', ...paths] : [])]);
-  const commit = git(root, ['commit', '-q', '-m', message, ...(by ? ['-m', `Written by: ${by}`] : []), ...(paths ? ['--only', '--', ...paths] : [])]);
+  // A long list of paths goes to git on its input. A command line holds about 32,000 characters on Windows, and a
+  // move that rewrites links in a few hundred files names more than that. Short lists go as they always did.
+  const long = paths !== null && paths.join(' ').length > 8000;
+  const named = !paths ? [] : long ? ['--pathspec-from-file=-', '--pathspec-file-nul'] : ['--', ...paths];
+  const list = long ? paths!.join('\0') : undefined;
+  git(root, ['add', '-A', ...named], list);
+  const commit = git(root, ['commit', '-q', '-m', message, ...(by ? ['-m', `Written by: ${by}`] : []), ...(paths ? ['--only', ...named] : [])], list);
   if (commit.status !== 0) {
-    const text = `${commit.stdout}${commit.stderr}`.trim();
+    const text = `${commit.stdout ?? ''}${commit.stderr ?? ''}`.trim() || String(commit.error?.message ?? '');
     return /nothing to commit|no changes added/i.test(text) ? 'nothing to commit' : `not committed: ${text.slice(0, 300)}`;
   }
   return `committed ${git(root, ['rev-parse', '--short', 'HEAD']).stdout.trim()}`;

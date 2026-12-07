@@ -7,10 +7,14 @@
 //   node cli.ts read WKH p.67-80        node cli.ts read WKH p.112 --view image
 //   node cli.ts recall "how do I …" --topic audio/mixing --budget 10000
 //   node cli.ts check --commit "ingest: …"
+//   node cli.ts move audio/mixing#gain-before-tone audio/mastering --dry-run
 import { loadConfig, requireHome } from './config.ts';
 import { initLibrary, scaffold } from './init.ts';
 import { migrateLibrary } from './migrate.ts';
-import { runTool, TOOLS } from './tools.ts';
+import { MOVE_USAGE, moveThings } from './move.ts';
+import type { MoveRequest } from './move.ts';
+import { runTool, TOOLS, withLock } from './tools.ts';
+import { readText } from './util.ts';
 
 function parse(argv: string[]): { positional: string[]; flags: Record<string, string | boolean> } {
   const positional: string[] = [];
@@ -45,6 +49,8 @@ const HELP = `Know Fu command line. Commands:
   check                               check the library (--commit "message", --errors-only)
   inbox --title "…" --body "…"        save something to the inbox
   pin [topic]                         pin a topic to a project (--project, --remove)
+  move <from> <to> [<from> <to> …]    move or rename a note, a principle (domain/topic#id) or a topic as one change, with every link, pin and
+                                      "principles" entry kept (--dry-run, --create, --fold, --plan <file>, --commit "message"; "move" alone explains)
   migrate                             move a library from before 0.12 to principle files and notes (--dry-run)`;
 
 async function main() {
@@ -120,6 +126,40 @@ async function main() {
       return out('kf_inbox', { title: text('title'), body: text('body'), topic: text('topic') });
     case 'pin':
       return out('kf_pin', { topic: positional[0], project: text('project'), remove: flags.remove === true });
+    case 'move': {
+      // Read apart from the other commands: here a flag such as --create takes no value, wherever it stands.
+      const requests: MoveRequest[] = [];
+      const names: string[] = [];
+      const given: Record<string, string | true> = {};
+      for (let i = 0; i < rest.length; i++) {
+        const key = rest[i].startsWith('--') ? rest[i].slice(2).replace(/-/g, '_') : '';
+        if (!key) names.push(rest[i]);
+        else if (key === 'plan' || key === 'commit') given[key] = rest[++i] ?? '';
+        else given[key] = true;
+      }
+      const unknown = Object.keys(given).filter(k => !['dry_run', 'create', 'fold', 'plan', 'commit', 'help'].includes(k));
+      if (unknown.length) throw new Error(`move doesn't take --${unknown[0].replace(/_/g, '-')}.\n\n${MOVE_USAGE}`);
+      if (given.help || (!names.length && !given.plan)) {
+        console.log(MOVE_USAGE);
+        return;
+      }
+      if (typeof given.plan === 'string')
+        for (const line of readText(given.plan).split('\n')) {
+          const [from, to, more] = line.trim().split(/\s+/);
+          if (!from || line.trim().startsWith('#')) continue;
+          if (!to || more) throw new Error(`${given.plan}: each line is "from to"; got "${line.trim()}".`);
+          requests.push({ from, to });
+        }
+      if (names.length % 2) throw new Error(`move takes pairs, "from to"; "${names.at(-1)}" has no destination.\n\n${MOVE_USAGE}`);
+      for (let i = 0; i < names.length; i += 2) requests.push({ from: names[i], to: names[i + 1] });
+      const config = loadConfig();
+      requireHome(config, 'Moving or renaming');
+      const options = { dryRun: given.dry_run === true, create: given.create === true, fold: given.fold === true, message: typeof given.commit === 'string' ? given.commit : undefined };
+      // A preview writes nothing, so it doesn't wait on the lock another session may hold.
+      const moved = options.dryRun ? moveThings(config, requests, options) : await withLock(config, 'moving', () => moveThings(config, requests, options));
+      console.log(moved.text);
+      return;
+    }
     case 'migrate': {
       const config = loadConfig();
       requireHome(config, 'Migrating the library');

@@ -125,7 +125,7 @@ A principle is an idea that explains several specific things: practices, rules, 
 
 State each principle in words another field could recognize, so it can travel: say what it does before naming the domain's tools. Write its `summary` as the one line a reader of the topic page gets: the principle with its main limit, as in "X, because Y, until Z". One reason and one limit: the full list of limits lives under "Breaks when".
 
-There is no target number. A twenty-minute lesson may honestly hold three or four principles, and a book thirty. Near forty, a topic usually holds two or three subjects: look for groups of principles that link to each other more than to the rest, and split the topic along them.
+There is no target number. A twenty-minute lesson may honestly hold three or four principles, and a book thirty. Near forty, a topic usually holds two or three subjects: look for groups of principles that link to each other more than to the rest, and split the topic along them. `node <plugin>/engine/cli.ts move` does the moving: it carries principles and notes into another topic, or a new one, with every link kept, and lists the lines of each topic page that were written about what moved. Which page those lines belong on, and a new topic's Frame, are yours to decide (`format.md`, "Moving and renaming").
 
 ## Notes
 

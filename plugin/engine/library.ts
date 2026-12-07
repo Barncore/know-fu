@@ -131,7 +131,8 @@ export function withoutCode(text: string): string {
     .join('\n');
 }
 
-const WIKILINK = /\[\[([^\]|#\n]*)(?:#([^\]|\n]+))?(?:\|[^\]\n]*)?\]\]/g;
+/** `[[name]]`, `[[topic#principle]]`, `[[name|words shown]]`. Exported so a move rewrites exactly the links the checker reads. */
+export const WIKILINK = /\[\[([^\]|#\n]*)(?:#([^\]|\n]+))?(?:\|[^\]\n]*)?\]\]/g;
 /** `![alt](path)`, `![alt](<path with spaces>)` and `![alt](path "title")`. */
 const IMAGE = /!\[([^\]\n]*)\]\(\s*(?:<([^>\n]+)>|([^)\s]+))(?:\s+"[^"\n]*")?\s*\)/g;
 // [KEY p.12], [KEY p.12-15], [KEY s.3], [KEY 12:34], [KEY 1:02:03-1:05:00]
@@ -520,6 +521,12 @@ export const topicByPath = (lib: Library, ref: string) => lib.topics.find(t => t
 
 export function notePrinciples(note: Note): string[] {
   return asList(note.fm.principles);
+}
+
+/** The principle one entry of a note's `principles` names: an id in the note's own topic, or domain/topic#id for another topic's. */
+export function notePrinciple(lib: Library, note: Note, entry: string): Principle | undefined {
+  const [ref, id] = entry.includes('#') ? entry.split('#') : [note.topic, entry];
+  return lib.topics.find(t => t.path === ref)?.principles.find(p => p.id === id);
 }
 
 /** The notes that name a principle, as its id from inside the topic or as domain/topic#id from outside. */

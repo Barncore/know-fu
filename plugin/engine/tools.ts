@@ -34,7 +34,7 @@ export function version(): string {
  * `wait` is for work that has already been paid for, such as a finished transcription: it waits that many seconds
  * for a short holder (a check, a kept exhibit, another registration moving in) instead of failing at once.
  */
-async function withLock<T>(config: Config, what: string, work: () => Promise<T> | T, wait = 0): Promise<T> {
+export async function withLock<T>(config: Config, what: string, work: () => Promise<T> | T, wait = 0): Promise<T> {
   const lock = path.join(config.library, '.knowfu', 'write.lock');
   fs.mkdirSync(path.dirname(lock), { recursive: true });
   const until = Date.now() + wait * 1000;

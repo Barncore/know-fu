@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { checkLibrary } from '../plugin/engine/check.ts';
-import { parseFrontmatter, formatFrontmatter } from '../plugin/engine/frontmatter.ts';
+import { parseFrontmatter, formatFrontmatter, requoteFrontmatter } from '../plugin/engine/frontmatter.ts';
 import { loadLibrary, resolveLoc } from '../plugin/engine/library.ts';
 import { search } from '../plugin/engine/search.ts';
 import { runTool } from '../plugin/engine/tools.ts';
@@ -33,6 +33,77 @@ test('frontmatter: strings and lists parse; anything else is refused, never trun
   const round = parseFrontmatter(formatFrontmatter({ title: 'Say "hi": now', list: ['a b', 'c, d'] }));
   assert.equal(round.fm.title, 'Say "hi": now');
   assert.deepEqual(round.fm.list, ['a b', 'c, d']);
+  // A quote mark opens a quoted item only at the item's start. An apostrophe inside a word is a letter.
+  const apostrophe = parseFrontmatter("---\nkeywords: [a potter's mark, ash, the kiln's draw, 'one, quoted']\n---\n");
+  assert.deepEqual(apostrophe.errors, []);
+  assert.deepEqual(apostrophe.fm.keywords, ["a potter's mark", 'ash', "the kiln's draw", 'one, quoted']);
+});
+
+test('frontmatter: a value YAML would refuse gets its quotes, and nothing else changes', () => {
+  const written = [
+    '---',
+    'type: note',
+    'title: Hold at cone 9',
+    'summary: Why the hold works: heat work builds over time, so "soak" it',
+    'tag: Rule #3 of the firing',
+    'path: C:\\kiln\\logs: the folder',
+    'start: >40 minutes is too long',
+    "plain: Venn's rule, in short (a hold) - R:R of 3 and \"soak\"",
+    'keywords: [soak, cone 9: the bend, the kiln\'s draw, #9, "already: quoted"]',
+    'sources:',
+    '  - WKH',
+    '  - a note: with a colon',
+    'year: 2019',
+    'updated: 2026-11-10',
+    'done: "kept: as written"',
+    'block: |',
+    '---',
+    'Body with a colon: and a # mark, left alone.',
+    '',
+  ].join('\n');
+  const fixed = requoteFrontmatter(written);
+  const lines = fixed.split('\n');
+  assert.equal(lines[3], 'summary: "Why the hold works: heat work builds over time, so \\"soak\\" it"');
+  assert.equal(lines[4], 'tag: "Rule #3 of the firing"');
+  assert.equal(lines[5], 'path: "C:\\\\kiln\\\\logs: the folder"');
+  assert.equal(lines[6], 'start: ">40 minutes is too long"');
+  assert.equal(lines[8], 'keywords: [soak, "cone 9: the bend", the kiln\'s draw, "#9", "already: quoted"]');
+  assert.equal(lines[11], '  - "a note: with a colon"');
+  // Every line YAML already takes is the same line: commas, apostrophes, a colon with no space after it, dates, numbers.
+  const kept = [0, 1, 2, 7, 9, 10, 12, 13, 14, 15, 16, 17, 18];
+  for (const i of kept) assert.equal(lines[i], written.split('\n')[i], `line ${i + 1} is untouched`);
+  // The engine reads the same values before and after, and the body is the same text.
+  const before = parseFrontmatter(written);
+  const after = parseFrontmatter(fixed);
+  assert.deepEqual(after.fm, before.fm);
+  assert.equal(after.body, before.body);
+  assert.equal(after.fm.summary, 'Why the hold works: heat work builds over time, so "soak" it');
+  assert.equal(after.fm.path, 'C:\\kiln\\logs: the folder');
+  // A second pass has nothing to do, and a file with no frontmatter is returned as it came.
+  assert.equal(requoteFrontmatter(fixed), fixed);
+  assert.equal(requoteFrontmatter('No frontmatter: here\n'), 'No frontmatter: here\n');
+  // Windows line endings survive.
+  assert.equal(requoteFrontmatter('---\r\nsummary: a: b\r\n---\r\nbody\r\n'), '---\r\nsummary: "a: b"\r\n---\r\nbody\r\n');
+});
+
+test('the checker quotes a summary YAML would refuse, once, and says so', async () => {
+  const fx = await builtLibrary();
+  try {
+    checkLibrary(fx.root, { fix: true });
+    const file = path.join(fx.root, 'knowledge/ceramics/wood-firing/notes/hold-at-cone-9.md');
+    const text = () => fs.readFileSync(file, 'utf8');
+    const body = text().slice(text().indexOf('\n---\n'));
+    fs.writeFileSync(file, text().replace(/^summary: .*$/m, 'summary: The hold: forty minutes at cone 9 evens the chamber'));
+    const report = checkLibrary(fx.root, { fix: true });
+    assert.deepEqual(report.errors, []);
+    assert.match(text(), /^summary: "The hold: forty minutes at cone 9 evens the chamber"$/m);
+    assert.equal(text().slice(text().indexOf('\n---\n')), body, 'the rest of the file is the same text');
+    assert.ok(report.fixed.some(line => /hold-at-cone-9\.md: frontmatter values quoted/.test(line)));
+    assert.equal(loadLibrary(fx.root).notes.find(n => n.slug === 'hold-at-cone-9')!.fm.summary, 'The hold: forty minutes at cone 9 evens the chamber');
+    assert.deepEqual(checkLibrary(fx.root, { fix: true }).fixed, []);
+  } finally {
+    fx.cleanup();
+  }
 });
 
 test('a source becomes citable units, and the original is kept', async () => {

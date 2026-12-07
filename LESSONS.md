@@ -2,6 +2,14 @@
 
 Things this project learned the hard way, newest first. Each one says what happened and what to do differently.
 
+## 2026-12-07 - A format the engine's own reader doesn't need is a format the files won't keep
+
+`format.md` said to quote a string that holds a colon followed by a space. The engine's reader took such a string unquoted, the checker didn't look, and of 99 summaries that needed quotes 93 had none. Nothing in the engine was wrong and every test passed. The owner found it by opening the library in Obsidian, where a strict YAML reader refused each of those blocks and showed the page as raw text. Files drift to whatever the one reader that checks them accepts. Where a guide asks for more than the engine's reader needs, either the checker enforces it or it won't hold, and a file format other tools will open should be read by one of those tools before it is called sound.
+
+## 2026-12-07 - A list of paths on a command line has a ceiling
+
+A move that rewrote links in a few hundred files handed git every path as an argument. 500 library paths came to 38,000 characters and git never started on Windows (ENAMETOOLONG, exit status null, which the old error text printed as "nullnull"). Pass a long list on the program's input, and make an error message survive a program that never ran.
+
 ## 2026-12-07 - Replay a helper script before building it into the engine
 
 A repair pass on a 51-lesson course added the links between topics that the ingest had missed. A script written during the repair printed pairs of principles in different topics that share words and have no link, the commit that added the links credited the script, and the next session was asked to consider building it into the engine. Replayed on the library as it stood before that commit, the 60 pairs the script printed held 1 of the 10 principle links the commit went on to add. Ranked by the engine's own stored vectors, none of the 10 came in the first 200 of 2,026 unlinked pairs. The links a reader chose join ideas said in different words, with a similarity of 0.72 to 0.79, and the top of both lists is filled by sibling topics from one teacher at 0.86 and above. The script's other sections showed what each new principle already touched, and the reading did the rest. A tool that was in hand when the work was done hasn't been shown to have done it. Before turning a helper into a feature, run it again on the state it ran against and count how much of the result its output pointed at.
