@@ -6,7 +6,7 @@ import type { Config } from './config.ts';
 import { assemble, captionCues, chunkPlan, extract, findTool, isMedia, isVideo, pdfPageExhibit, pdfPageImage, pdfText, timeUnits } from './extract.ts';
 import { download, isLink, linkInfo } from './links.ts';
 import type { Runner } from './links.ts';
-import { frameImage, frameSecond, loadTrack, mapScreen, parseBox, screenFor } from './frames.ts';
+import { cropPicture, frameImage, frameSecond, loadTrack, mapScreen, parseBox, screenFor } from './frames.ts';
 import { formatFrontmatter, asList, asText } from './frontmatter.ts';
 import { isRetired, loadLibrary, originalPath, resolveLoc, section, unitText, unitLabel } from './library.ts';
 import type { Library, Source } from './library.ts';
@@ -215,6 +215,14 @@ async function prepare(config: Config, options: AddOptions, releases: (() => voi
   const extracted = await extract(config, file, { workDir: path.join(config.library, '.knowfu', 'transcribe', sha.slice(0, 16)), maxCost: options.max_cost, fetcher: options.fetcher, terms });
   if (!extracted.units.length) fail('EXTRACTION_FAILED', `No text came out of ${file}.`);
   const { text, units } = assemble(extracted);
+  if (!isMedia(file)) {
+    // Only the document is copied in. Pictures it names stay beside the file the owner gave, so say they exist.
+    const named = namedPictures(file, text);
+    if (named.length)
+      extracted.notes.push(
+        `The text names ${named.length} picture ${named.length === 1 ? 'file' : 'files'} beside it (${named.slice(0, 6).join(', ')}${named.length > 6 ? ', …' : ''}), which stay where they are. Open the ones the text leans on, and keep each one a claim relies on with kf_source action "keep": ref, loc (the place that discusses it) and file (its full path).`,
+      );
+  }
   writeText(path.join(staging, 'text.txt'), text);
   writeJson(path.join(staging, 'units.json'), units);
   // A recording on the owner's drive stays where it is: the library records where, and the hash proves which
@@ -246,6 +254,29 @@ async function prepare(config: Config, options: AddOptions, releases: (() => voi
     }
   }
   return { options, staging, id, title, kind, file, sha, copied, units, extracted, frames, sheets, fetched, release };
+}
+
+/**
+ * Picture files a document's text names that are really on the drive beside it: a Markdown image, a path in
+ * backticks, or a bare path. Returned as the text wrote them.
+ */
+export function namedPictures(file: string, text: string): string[] {
+  const ext = '\\.(?:png|jpe?g|webp|gif)';
+  const forms = [new RegExp('\\]\\(\\s*<?([^)>\\n]+?' + ext + ')>?(?:\\s+"[^"\\n]*")?\\s*\\)', 'gi'), new RegExp('`([^`\\n]+?' + ext + ')`', 'gi'), new RegExp('(?<![\\w/\\\\.-])([\\w./\\\\-]+' + ext + ')(?![\\w-])', 'gi')];
+  // Keyed by the file each resolves to, so one picture named two ways is listed once.
+  const found = new Map<string, string>();
+  for (const form of forms)
+    for (const m of text.matchAll(form)) {
+      const named = m[1].trim();
+      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(named)) continue;
+      let to = named;
+      try {
+        to = decodeURI(named);
+      } catch {}
+      const full = path.resolve(path.dirname(file), to);
+      if (!found.has(full) && exists(full) && fs.statSync(full).isFile()) found.set(full, named);
+    }
+  return [...found.values()];
 }
 
 /** Refuses an id, a file or a key the library already holds. */
@@ -384,6 +415,9 @@ export function readUnits(source: Source, loc: string, maxChars = 24000): string
     const rest = next.kind === 'time' ? `${unitLabel(next).split('-')[0]}-${unitLabel(last).split('-')[1]}` : `${next.loc}-${last.n}`;
     parts.push(`(stopped at ${unitLabel(source.units[end])} to keep this reply readable; continue with loc "${rest}")`);
   }
+  // A reader of the text is told which pictures are kept for it: nobody asks for a picture they don't know is there.
+  const pictures = picturesAt(source, from, end);
+  if (pictures.length) parts.push(`(Pictures kept for this stretch: ${pictures.map(p => `${p.file} at ${p.loc}`).join('; ')}. kf_read with view "image" and that loc shows them.)`);
   return parts.join('\n\n');
 }
 
@@ -500,6 +534,24 @@ function sentenceAt(source: Source, seconds: number): { from: number; to: number
  * the screen changed.
  */
 export function viewUnit(config: Config, source: Source, loc: string | undefined, view: View, box?: string): Viewed {
+  const recorded = originalPath(source);
+  if (view === 'image' && !/\.pdf$/i.test(recorded) && !isVideo(recorded)) {
+    // A source with no pages or frames of its own can still hold pictures kept from their own files.
+    const range = resolveLoc(source, loc ?? '');
+    const kept = range ? picturesAt(source, range[0], range[1]) : [];
+    const which = kept.length === 1 ? 'the picture' : `the ${kept.length} pictures`;
+    if (kept.length && box) {
+      // A dense chart misreads at full size, so a region can be cut at the picture's own resolution. It goes in the
+      // frames folder, a cache, as a video's crops do; a crop a page shows is kept with action "keep".
+      const cut = parseBox(box);
+      const crop = (p: KeptPicture) => cropPicture(config, path.join(exhibitsDir(source), p.file), path.join(framesDir(source), `${p.file.replace(/\.\w+$/, '')}-c${cut.map(v => Math.round(v * 10)).join('-')}.png`), cut);
+      fs.mkdirSync(framesDir(source), { recursive: true });
+      return { text: `${source.key} ${loc}: the region ${cut.join(',')} (percent: left, top, width, height) of ${which} kept there (${kept.map(p => p.file).join(', ')}), cut at full resolution`, paths: kept.map(crop) };
+    }
+    if (kept.length) return { text: `${source.key} ${loc}: ${which} kept there (${kept.map(p => p.file).join(', ')}). Add box "x,y,w,h" in percent for a region at full resolution.`, paths: kept.map(p => path.join(exhibitsDir(source), p.file)) };
+    const all = keptPictures(source);
+    fail('NOT_FOUND', `${source.key} is ${path.extname(recorded) || 'a file'} with no page images or frames, and no picture is kept at "${loc ?? ''}". ${all.length ? `Pictures are kept at ${[...new Set(all.map(p => p.loc))].join(', ')}.` : 'It has no kept pictures.'}`);
+  }
   const file = originalFile(source);
   const isPdf = /\.pdf$/i.test(file);
   if (isPdf) {
@@ -555,11 +607,14 @@ export function viewUnit(config: Config, source: Source, loc: string | undefined
  * folder is a cache, and a video file stays on the owner's drive outside the library, so a kept frame is the only
  * picture sure to be there later.
  */
-export function keepExhibit(config: Config, source: Source, loc: string, box?: string): string {
-  const file = originalFile(source);
+export function keepExhibit(config: Config, source: Source, loc: string, box?: string, picture?: { file: string; name?: string }): string {
   const cut = box ? parseBox(box) : undefined;
   let target: string;
-  if (/\.pdf$/i.test(file)) {
+  // A picture kept from its own file needs no original: the file is the picture.
+  const file = picture ? '' : originalFile(source);
+  if (picture) {
+    target = keepPicture(config, source, loc, picture.file, picture.name, cut);
+  } else if (/\.pdf$/i.test(file)) {
     // A figure on a page is kept so a note can show it; the page cache can be cleared, an exhibit never is.
     const m = /^p\.(\d+)$/.exec(loc.trim());
     if (!m) fail('INVALID', `Name the page to keep, like "p.112"; got "${loc}".`);
@@ -586,6 +641,101 @@ export function keepExhibit(config: Config, source: Source, loc: string, box?: s
   const line = 'sources/*/exhibits/';
   if (exists(ignore) && !fs.readFileSync(ignore, 'utf8').split(/\r?\n/).includes(line)) fs.appendFileSync(ignore, `${line}\n`);
   return target;
+}
+
+/** The picture formats a Markdown viewer shows and a model can be sent. */
+const PICTURE_EXT = /\.(png|jpe?g|webp|gif)$/i;
+/** How a crop's name ends: "-c" and its box in tenths of a percent. A frame's and a page's crops end the same way. */
+const CROP = /(?:^|-)c\d+(?:-\d+)*$/;
+/** A picture kept from a file: the place it belongs to (p0012, s0003 or t0007540), then its own short name. */
+const PICTURE_NAME = /^([pst])(\d+)-([a-z0-9]+(?:-[a-z0-9]+)*)\.(?:png|jpe?g|webp|gif)$/;
+
+/**
+ * What a picture file is, read from its first bytes and given as the extension it should carry, or '' when it is
+ * none of the formats. A file's name can't be trusted for this: on the owner's first set of charts kept this way,
+ * 20 of 25 were named .webp and were PNG or JPEG inside, and a picture sent to a model under the wrong type is refused.
+ */
+function pictureKind(file: string): string {
+  const head = Buffer.alloc(12);
+  const fd = fs.openSync(file, 'r');
+  try {
+    fs.readSync(fd, head, 0, 12, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
+  const starts = (...bytes: number[]) => bytes.every((b, i) => head[i] === b);
+  if (starts(0x89, 0x50, 0x4e, 0x47)) return '.png';
+  if (starts(0xff, 0xd8, 0xff)) return '.jpg';
+  if (head.toString('latin1', 0, 4) === 'GIF8') return '.gif';
+  if (head.toString('latin1', 0, 4) === 'RIFF' && head.toString('latin1', 8, 12) === 'WEBP') return '.webp';
+  return '';
+}
+
+/**
+ * Keeps a picture that came with a source as its own file: a chart beside a Markdown file, a figure saved out of a
+ * web page. It is copied as it is, under a name that starts with the place in the source that discusses it, so the
+ * picture can always be traced to a source and a place the way a kept frame or page can.
+ */
+function keepPicture(config: Config, source: Source, loc: string, file: string, name: string | undefined, cut?: [number, number, number, number]): string {
+  const from = path.resolve(file);
+  if (!exists(from) || !fs.statSync(from).isFile()) fail('NOT_FOUND', `No file at ${from}.`);
+  const kind = pictureKind(from);
+  if (!kind) fail('UNSUPPORTED', `${path.basename(from)} isn't a PNG, JPEG, WebP or GIF, going by its first bytes. A picture kept from a file is one of those.`);
+  // The kept copy is named for what the file is, so a viewer and a model are told the right type.
+  const named = path.extname(from).toLowerCase();
+  const ext = named === kind || (kind === '.jpg' && named === '.jpeg') ? named : kind;
+  const place = loc.trim();
+  const range = place.includes('-') ? null : resolveLoc(source, place);
+  if (!range) {
+    const first = source.units[0];
+    fail('INVALID', `Name the one place in ${source.key} that discusses this picture, like "${first?.kind === 'time' ? formatTime(first.n) : (first?.loc ?? 's.1')}"; got "${loc}". ${source.key} runs from ${first ? unitLabel(first) : '?'} to ${source.units.length ? unitLabel(source.units.at(-1)!) : '?'}.`);
+  }
+  const unit = source.units[range[0]];
+  // A time keeps the second that was named, as a kept frame does, and not the start of the two-minute unit it falls in.
+  const stem = unit.kind === 'time' ? `t${String(Math.round(parseTime(place)! * 10)).padStart(7, '0')}` : `${unit.kind === 'page' ? 'p' : 's'}${String(unit.n).padStart(4, '0')}`;
+  const short = slugify(name ?? path.basename(from, path.extname(from)));
+  if (!short) fail('INVALID', `Give the picture a short name in "name", like "weekly-range-chart": nothing usable is left of "${name ?? path.basename(from)}".`);
+  if (CROP.test(short)) fail('INVALID', `The name "${short}" ends the way a crop's file name does ("c" and digits). Pass another in "name".`);
+  const dir = exhibitsDir(source);
+  fs.mkdirSync(dir, { recursive: true });
+  const target = path.join(dir, `${stem}-${short}${ext}`);
+  if (!exists(target)) fs.copyFileSync(from, target);
+  else if (fileSha(target) !== fileSha(from)) fail('EXISTS', `${source.key} already keeps a different picture as ${path.basename(target)}. Pass another "name".`);
+  // A crop is kept with the picture it was cut from, so the detail can always be seen in its place.
+  return cut ? cropPicture(config, target, path.join(dir, `${stem}-${short}-c${cut.map(v => Math.round(v * 10)).join('-')}.png`), cut) : target;
+}
+
+export type KeptPicture = { file: string; loc: string; crops: string[] };
+
+/** Pictures kept from their own files, each with the place its name carries and any crops cut from it. */
+export function keptPictures(source: Source): KeptPicture[] {
+  if (!exists(exhibitsDir(source))) return [];
+  const files = fs.readdirSync(exhibitsDir(source));
+  const out: KeptPicture[] = [];
+  for (const file of files) {
+    const m = PICTURE_NAME.exec(file);
+    if (!m || CROP.test(m[3])) continue;
+    const n = Number(m[2]);
+    const stem = file.slice(0, file.length - path.extname(file).length);
+    out.push({ file, loc: m[1] === 't' ? formatTime(n / 10) : `${m[1]}.${n}`, crops: files.filter(f => f.startsWith(`${stem}-c`) && CROP.test(f.slice(stem.length + 1, -4)) && f.endsWith('.png')) });
+  }
+  return out;
+}
+
+/** Files in the exhibits folder that no keep made: nothing says where in the source they belong. */
+export function strayExhibits(source: Source): string[] {
+  if (!exists(exhibitsDir(source))) return [];
+  const pictures = keptPictures(source);
+  const known = new Set(pictures.flatMap(p => [p.file, ...p.crops]));
+  return fs.readdirSync(exhibitsDir(source)).filter(f => PICTURE_EXT.test(f) && !known.has(f) && frameSecond(f) === null && !/^p\d{4,}(?:-c[\d-]+)?\.png$/.test(f));
+}
+
+/** The kept pictures that belong to a stretch of the source, by unit index. */
+function picturesAt(source: Source, from: number, to: number): KeptPicture[] {
+  return keptPictures(source).filter(p => {
+    const at = resolveLoc(source, p.loc);
+    return !!at && at[0] >= from && at[0] <= to;
+  });
 }
 
 /**

@@ -75,6 +75,13 @@ The seven rules that follow:
 
 Newest first. Each entry is the owner's decision unless it says otherwise.
 
+### 8 December 2026: a picture that came as its own file can be kept
+
+An ingest of a written source with a folder of charts beside it found that the library could show a picture only when it came from a PDF or a video, and planned to bundle the charts into a PDF to get them in. The owner asked why the limit was there and said it seemed silly. It was a gap and not a choice: keeping an exhibit was built for the two kinds of source that had pictures at the time. He said to close it.
+
+- **The rule stays: a picture in the library is a kept exhibit.** It sits in a source's `exhibits` folder, traces to a source and a place in it, has a record a reader can use without opening it, and is never in a cache.
+- **Where the picture came from doesn't matter.** A frame, a page and an image file that came with the source are kept the same way, with the same record and the same line to show them.
+
 ### 8 December 2026: every source stays in view
 
 Told that a check and the status no longer named every source, the owner said that part of this tool's value is that it knows the whole library, which is what lets it decide well and integrate well, and asked for every source to stay in view at a lower cost. He approved the design before it was built.

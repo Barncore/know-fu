@@ -40,10 +40,11 @@ const HELP = `Know Fu command line. Commands:
   new <domain>[/<topic>]              create a domain or topic page to fill in (--title, --summary)
   brief [topic]                       library overview, or one topic's frame and principles
   recall "<question>"                 answer material (--topic, --budget, --gists, --ideas)
-  read <ref> [loc]                    a note, topic, domain page, source, or source text (--view image|layout|screen|filmstrip, --box "x,y,w,h")
+  read <ref> [loc]                    a note, topic, domain page, source, or source text (--view image|layout|screen|filmstrip; --box "x,y,w,h" in percent crops a frame or a kept picture)
   connect <from> [to]                 how two ideas link
   source add <file> | source list     register a source (--title, --authors "A; B", --year, --kind, --id, --key, --family, --url, --max-cost, --topic, --terms "a; b")
-  source keep <key> <time>            keep a video frame as an exhibit (--box "x,y,w,h")
+  source keep <key> <loc>             keep a video frame ("12:34") or a PDF page ("p.112") as an exhibit (--box "x,y,w,h"), or a picture
+                                      that came as its own file, at the place that discusses it (--file <image>, --name <short-name>)
   source info <link>                  what a video link points at, before adding it (source add takes a link too)
   source relink <folder>              point sources at their recordings in a folder, found by hash (--dry-run)
   check                               check the library (--commit "message" or --commit-file <file>, whose first line is the summary;
@@ -99,7 +100,8 @@ async function main() {
     case 'source':
       return out('kf_source', {
         action: positional[0] ?? 'list',
-        file: positional[0] === 'keep' ? undefined : positional[1],
+        file: positional[0] === 'keep' ? text('file') : positional[1],
+        name: text('name'),
         ref: positional[0] === 'keep' ? positional[1] : undefined,
         loc: positional[0] === 'keep' ? positional[2] : undefined,
         box: text('box'),

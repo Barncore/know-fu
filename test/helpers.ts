@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { initLibrary, scaffold } from '../plugin/engine/init.ts';
 import { runTool } from '../plugin/engine/tools.ts';
 
@@ -240,4 +241,30 @@ export function compileSource(root: string, id: string, map: [string, string][])
     '',
   ].join('\n');
   fs.writeFileSync(file, head + '\n' + body);
+}
+
+/** Starts the MCP server as a host does, sends it requests and returns its replies. */
+export function rpc(env: Record<string, string>, requests: object[]): Promise<any[]> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [path.join(PLUGIN, 'scripts', 'launch.mjs')], { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '';
+    let err = '';
+    child.stdout.on('data', d => (out += d));
+    child.stderr.on('data', d => (err += d));
+    child.on('error', reject);
+    child.on('close', () => {
+      try {
+        resolve(
+          out
+            .split('\n')
+            .filter(Boolean)
+            .map(l => JSON.parse(l)),
+        );
+      } catch (error) {
+        reject(new Error(`server wrote something that isn't JSON: ${out}\n${err}\n${error}`));
+      }
+    });
+    for (const request of requests) child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...request }) + '\n');
+    child.stdin.end();
+  });
 }

@@ -39,7 +39,7 @@ import {
   STATE_WORDS,
 } from './library.ts';
 import type { Note, Doc, Library, Principle, Source, SourceState, Topic } from './library.ts';
-import { SOURCE_KINDS, framesLooked, keptExhibits, keptPages, screenTrack } from './sources.ts';
+import { SOURCE_KINDS, framesLooked, keptExhibits, keptPages, keptPictures, screenTrack, strayExhibits } from './sources.ts';
 import { countWords, exists, formatTime, isSlug, parseTime, readText, slugify, squash, today, tokens, writeText } from './util.ts';
 
 export type Issue = { level: 'error' | 'warn'; code: string; file: string; line?: number; message: string };
@@ -548,22 +548,30 @@ export function checkLibrary(root: string, options: { fix?: boolean } = {}): Rep
         }
       }
     }
-    // Kept frames and kept pages each have a record under "## Exhibits", headed by the moment or the page.
+    // Kept frames, kept pages and pictures kept from their own files each have a record under "## Exhibits", headed
+    // by the moment, the page or the picture's file name.
     const kept = keptExhibits(source);
     const pages = keptPages(source);
+    const pictures = keptPictures(source);
     const block = section(source.sections, 'Exhibits');
     const recorded: number[] = [];
     const recordedPages: number[] = [];
+    const recordedPictures: string[] = [];
     for (const exhibit of block ? splitSections(block.raw, block.line + 1, 3) : []) {
       const first = exhibit.title.split(/\s+/)[0] ?? '';
       const page = /^p\.(\d+)$/.exec(first);
-      const at = page ? null : parseTime(first);
-      if (page) {
+      const picture = /\.(png|jpe?g|webp|gif)$/i.test(first);
+      const at = page || picture ? null : parseTime(first);
+      if (picture) {
+        recordedPictures.push(first);
+        if (!pictures.some(p => p.file === first))
+          add({ level: 'error', code: 'exhibit', line: exhibit.line, message: `the exhibit "${exhibit.title}" has no kept picture named ${first}. Keep it with kf_source action "keep", ref "${source.key}", loc (the place that discusses it) and file, and head the record with the file name that reply gives.` });
+      } else if (page) {
         recordedPages.push(Number(page[1]));
         if (!pages.includes(Number(page[1])))
           add({ level: 'error', code: 'exhibit', line: exhibit.line, message: `the exhibit "${exhibit.title}" has no kept page. Keep it with kf_source action "keep", ref "${source.key}", loc "${first}".` });
       } else if (at === null) {
-        add({ level: 'error', code: 'exhibit', line: exhibit.line, message: `the exhibit heading "${exhibit.title}" starts with no time or page. Write it as "### 12:36 What the frame shows" or "### p.112 What the figure shows".` });
+        add({ level: 'error', code: 'exhibit', line: exhibit.line, message: `the exhibit heading "${exhibit.title}" starts with no time, page or picture file. Write it as "### 12:36 What the frame shows", "### p.112 What the figure shows", or for a picture kept from its own file "### s0003-its-name.png What it shows".` });
         continue;
       } else {
         recorded.push(at);
@@ -577,6 +585,11 @@ export function checkLibrary(root: string, options: { fix?: boolean } = {}): Rep
       if (!recorded.some(at => Math.abs(t - at) < 1)) add({ level: 'warn', code: 'exhibit', message: `a frame at ${formatTime(t)} was kept as an exhibit, but "## Exhibits" has no "### ${formatTime(t)} …" record for it` });
     for (const p of [...new Set(pages)])
       if (!recordedPages.includes(p)) add({ level: 'warn', code: 'exhibit', message: `page ${p} was kept as an exhibit, but "## Exhibits" has no "### p.${p} …" record for it` });
+    for (const p of pictures)
+      if (!recordedPictures.includes(p.file)) add({ level: 'warn', code: 'exhibit', message: `the picture ${p.file} was kept as an exhibit at ${p.loc}, but "## Exhibits" has no "### ${p.file} …" record for it` });
+    // A file put in the folder by hand shows in a note like any exhibit, and nothing says where in the source it belongs.
+    for (const f of strayExhibits(source))
+      add({ level: 'warn', code: 'exhibit', message: `exhibits/${f} wasn't kept with kf_source action "keep", so nothing ties it to a place in this source. Keep the picture with ref "${source.key}", loc and file, point what shows it at the kept copy, and delete this one.` });
 
     if (status !== 'compiled') continue;
     const todo = source.body.split('\n').findIndex(l => l.trim().startsWith('TODO:'));

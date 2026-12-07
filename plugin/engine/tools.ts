@@ -230,7 +230,7 @@ export const TOOLS: Tool[] = [
         ref: str('What to read.'),
         loc: str('For a source: pages, sections, a time or a time range.'),
         view: { type: 'string', enum: ['text', 'image', 'layout', 'screen', 'filmstrip'] },
-        box: str('With view "image" on a video: a crop from the original frame, "x,y,w,h" in percent (left, top, width, height).'),
+        box: str('With view "image" on a video or a kept picture: a crop at full resolution, "x,y,w,h" in percent (left, top, width, height).'),
       },
     },
     run: args => {
@@ -248,7 +248,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'kf_source',
     description:
-      'Home session only. action "add" registers a file (PDF, text, Markdown, .srt/.vtt, EPUB/DOCX/HTML, audio or video) as a source: copies a document into the library and records where an audio or video file is on the drive, extracts its text into citable pages, sections or time units, and writes sources/<id>/source.md to fill in. action "list" shows every source. action "keep" (ref, loc, optional box) keeps a video frame or a PDF page as an exhibit the write-up can rely on or show. action "relink" (file = a folder) finds recordings in that folder by their hash and points their sources at them: for a recording that moved, or one copied into the library before 0.12.4, whose copy it then deletes. Set dry_run to see what it would do. file can be a video link, fetched with yt-dlp; action "info" shows what a link points at before you add it.',
+      'Home session only. action "add" registers a file (PDF, text, Markdown, .srt/.vtt, EPUB/DOCX/HTML, audio or video) as a source: copies a document into the library and records where an audio or video file is on the drive, extracts its text into citable pages, sections or time units, and writes sources/<id>/source.md to fill in. action "list" shows every source. action "keep" (ref, loc, optional box) keeps a video frame or a PDF page as an exhibit the write-up can rely on or show; with file, a picture that came with the source as its own image file, kept at the place that discusses it. action "relink" (file = a folder) finds recordings in that folder by their hash and points their sources at them: for a recording that moved, or one copied into the library before 0.12.4, whose copy it then deletes. Set dry_run to see what it would do. file can be a video link, fetched with yt-dlp; action "info" shows what a link points at before you add it.',
     inputSchema: {
       type: 'object',
       required: ['action'],
@@ -256,9 +256,10 @@ export const TOOLS: Tool[] = [
         action: { type: 'string', enum: ['add', 'list', 'keep', 'info', 'relink'] },
         dry_run: { type: 'boolean', description: 'For "relink": list what would change, and change nothing.' },
         ref: str('For "keep": the source key.'),
-        loc: str('For "keep": the moment, like "12:34", or the page, like "p.112".'),
+        loc: str('For "keep": the moment, like "12:34", or the page, like "p.112". With file: the one place that discusses the picture, like "s.3".'),
         box: str('For "keep": a crop, "x,y,w,h" in percent.'),
-        file: str('Full path of the file to add, or a video link. For "relink": the folder the recordings are in.'),
+        file: str('Full path of the file to add, or a video link. For "keep": an image file to keep at loc. For "relink": the folder the recordings are in.'),
+        name: str('For "keep" with file: a short name for the picture. The file\'s own name when omitted.'),
         title: str("The source's title."),
         authors: { type: 'array', items: { type: 'string' } },
         year: str('Year published.'),
@@ -297,9 +298,24 @@ export const TOOLS: Tool[] = [
       }
       if (args.action === 'keep') {
         requireHome(config, 'Keeping an exhibit');
-        if (!args.ref || !args.loc) fail('INVALID', 'action "keep" needs ref (the source key) and loc (the moment, like "12:34", or the page, like "p.112").');
+        if (!args.ref || !args.loc) fail('INVALID', 'action "keep" needs ref (the source key) and loc (the moment, like "12:34", the page, like "p.112", or with file the place that discusses the picture, like "s.3").');
         const source = findSource(loadLibrary(config.library), String(args.ref));
-        const kept = await withLock(config, 'keeping an exhibit', async () => keepExhibit(config, source, String(args.loc), args.box ? String(args.box) : undefined));
+        const picture = args.file ? { file: String(args.file), name: args.name ? String(args.name) : undefined } : undefined;
+        const kept = await withLock(config, 'keeping an exhibit', async () => keepExhibit(config, source, String(args.loc), args.box ? String(args.box) : undefined, picture));
+        if (picture) {
+          // The record is headed by the whole picture's file name, which a crop's name starts with.
+          const stem = path.basename(kept).replace(/(?:-c\d+(?:-\d+)*)?\.\w+$/, '');
+          const heading = fs.readdirSync(path.dirname(kept)).find(f => f.startsWith(`${stem}.`)) ?? path.basename(kept);
+          return {
+            text: [
+              `Kept ${path.basename(picture.file)} as an exhibit of ${source.key} at ${String(args.loc).trim()}: ${kept}${args.box ? ' (the crop, and the whole picture it was cut from beside it)' : ''}${path.extname(heading).toLowerCase() === path.extname(picture.file).toLowerCase() ? '' : `\nThe file is a ${path.extname(heading).slice(1).toUpperCase()} inside, whatever its name says, so the kept copy is named ${path.extname(heading)}.`}`,
+              `Write its record under "## Exhibits" in ${path.join(source.dir, 'source.md')}, as a "### ${heading} <what it shows>" heading with four lines under it: "- **Shows:**" what the picture is, "- **Marks:**" its labels and values as data with how each was read, "- **Said:**" what the source says about it, with the place, and "- **Supports:**" links to what rests on it. kf_read with ref "${source.key}", loc "${String(args.loc).trim()}" and view "image" returns it; add box for a region at full resolution.`,
+              `If the picture explains what words can't, show it in the note or principle where it makes the point, with this line (put what it shows in the brackets):`,
+              embedLine(source, kept),
+            ].join('\n'),
+            image: kept,
+          };
+        }
         const page = /^p\./.test(String(args.loc).trim());
         return {
           text: [

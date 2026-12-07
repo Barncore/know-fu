@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import zlib from 'node:zlib';
 import { checkLibrary } from '../plugin/engine/check.ts';
 import { loadConfig } from '../plugin/engine/config.ts';
 import { captionCues, chunkPlan, cuesFromWords, findPoppler, findTesseract, findTool, keyTerms, timeUnits } from '../plugin/engine/extract.ts';
@@ -12,7 +13,7 @@ import { parseFrontmatter } from '../plugin/engine/frontmatter.ts';
 import { loadLibrary, resolveLoc } from '../plugin/engine/library.ts';
 import { addSource } from '../plugin/engine/sources.ts';
 import { runTool } from '../plugin/engine/tools.ts';
-import { freshLibrary, PLUGIN, write } from './helpers.ts';
+import { freshLibrary, HANDBOOK, PLUGIN, rpc, write } from './helpers.ts';
 
 /** A minimal PDF with one line of text per page, built by hand so the tests need no PDF library. */
 function tinyPdf(pages: string[]): Buffer {
@@ -115,6 +116,140 @@ test('a PDF becomes one unit per page, with page images on request', async t => 
     assert.match(await errors(), /\[image\][^\n]*isn't a path inside the library/);
     show('![](../../../../sources/a-paper-on-backtests/exhibits/p0002.png)');
     assert.match(await warnings(), /\[image\][^\n]*has no description/);
+  } finally {
+    fx.cleanup();
+  }
+});
+
+/** A grey PNG of a given size, built by hand so the tests need no image library. */
+function tinyPng(width: number, height: number): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(zlib.crc32(body), body.length + 4);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  head[8] = 8; // bits a sample; the colour type after it stays 0, greyscale
+  const rows = Buffer.alloc((width + 1) * height, 0x80);
+  for (let y = 0; y < height; y++) rows[y * (width + 1)] = 0; // each row starts with its filter type
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+test('a picture that came with a source as its own file is kept at the place that discusses it', async t => {
+  const fx = freshLibrary();
+  try {
+    // A Markdown source with two charts beside it: one linked as an image, one named in backticks with a
+    // name no link could carry as it is.
+    const book = HANDBOOK.replace('## Chapter 3', 'The colours are charted in ![Reduction colours](charts/reduction.png), and the cone pack in `charts/Cone 9 📖-01.webp`. A third, `charts/lost.png`, was never saved.\n\n## Chapter 3');
+    const file = write(fx.dir, 'book/handbook.md', book);
+    const png = path.join(fx.dir, 'book', 'charts', 'reduction.png');
+    const webp = path.join(fx.dir, 'book', 'charts', 'Cone 9 📖-01.webp');
+    fs.mkdirSync(path.dirname(png), { recursive: true });
+    fs.writeFileSync(png, tinyPng(200, 100));
+    fs.writeFileSync(webp, Buffer.concat([Buffer.from('RIFF'), Buffer.from([20, 0, 0, 0]), Buffer.from('WEBPVP8 '), Buffer.alloc(12)]));
+    // Adding the document says which pictures it names are really there, since only the document is copied in.
+    const added = await addSource(loadConfig(), { file, title: 'The Wood Kiln Handbook', key: 'WKH', authors: ['Mara Holt'] });
+    const told = added.notes.find(n => /picture files? beside it/.test(n)) ?? '';
+    assert.match(told, /names 2 picture files/);
+    assert.ok(told.includes('charts/reduction.png') && told.includes('charts/Cone 9 📖-01.webp') && !told.includes('lost.png'), told);
+
+    const source = () => loadLibrary(fx.root).sources[0];
+    const exhibits = path.join(source().dir, 'exhibits');
+    const keep = (args: Record<string, unknown>) => runTool('kf_source', { action: 'keep', ref: 'WKH', ...args });
+    // The kept file is the same bytes, under a name that starts with the place and holds nothing a link can't carry.
+    const kept = await keep({ loc: 's.3', file: png });
+    assert.equal(path.basename(kept.image!), 's0003-reduction.png');
+    assert.deepEqual(fs.readFileSync(kept.image!), fs.readFileSync(png));
+    assert.match(kept.text, /"### s0003-reduction\.png <what it shows>"/);
+    // The reply names the record's four lines, so a reader of a written source needn't open the video guide for them.
+    for (const field of ['Shows', 'Marks', 'Said', 'Supports']) assert.ok(kept.text.includes(`- **${field}:**`), field);
+    const line = kept.text.split('\n').find(l => l.startsWith('!['))!;
+    assert.equal(line, '![what it shows, in a sentence](../../../../sources/holt-the-wood-kiln-handbook/exhibits/s0003-reduction.png)');
+    assert.equal(path.basename((await keep({ loc: 's.3', file: webp })).image!), 's0003-cone-9-01.webp');
+    // Keeping the same picture again changes nothing; a different one under a taken name is refused.
+    await keep({ loc: 's.3', file: png });
+    const other = path.join(fx.dir, 'reduction.png');
+    fs.writeFileSync(other, tinyPng(40, 40));
+    await assert.rejects(keep({ loc: 's.3', file: other }), /already keeps a different picture as s0003-reduction\.png/);
+    assert.equal(path.basename((await keep({ loc: 's.2', file: other, name: 'Heat work, by cone' })).image!), 's0002-heat-work-by-cone.png');
+    assert.deepEqual(fs.readdirSync(exhibits).sort(), ['s0002-heat-work-by-cone.png', 's0003-cone-9-01.webp', 's0003-reduction.png']);
+    // A file is what its bytes say, whatever its name says: a PNG saved as .webp is kept as a .png, so a viewer and
+    // a model are told the right type, and the reply says so.
+    const mislabelled = path.join(fx.dir, 'book', 'charts', 'saved by a chat app.webp');
+    fs.writeFileSync(mislabelled, tinyPng(30, 30));
+    const renamed = await keep({ loc: 's.4', file: mislabelled, name: 'cooling' });
+    assert.equal(path.basename(renamed.image!), 's0004-cooling.png');
+    assert.match(renamed.text, /The file is a PNG inside, whatever its name says, so the kept copy is named \.png/);
+    assert.doesNotMatch(kept.text, /whatever its name says/);
+    fs.rmSync(renamed.image!);
+    // What it refuses: a place the source doesn't have, a stretch, a file that is no picture whatever it is called,
+    // and a name that would read as a crop.
+    await assert.rejects(keep({ loc: 's.9', file: png }), /Name the one place in WKH that discusses this picture/);
+    await assert.rejects(keep({ loc: 's.2-3', file: png }), /Name the one place/);
+    await assert.rejects(keep({ loc: 's.3', file: write(fx.dir, 'fake.png', 'not a picture') }), /fake\.png isn't a PNG, JPEG, WebP or GIF, going by its first bytes/);
+    await assert.rejects(keep({ loc: 's.3', file: write(fx.dir, 'drawing.svg', '<svg/>') }), /drawing\.svg isn't a PNG, JPEG, WebP or GIF/);
+    await assert.rejects(keep({ loc: 's.3', file: png, name: 'c12' }), /ends the way a crop's file name does/);
+    await assert.rejects(keep({ loc: 's.3', file: path.join(fx.dir, 'nowhere.png') }), /No file at/);
+
+    // Each kept picture is asked for a record, headed by its file name; a record for a picture nobody kept is an error.
+    const warnings = async () => (await runTool('kf_check', {})).text;
+    assert.match(await warnings(), /the picture s0003-reduction\.png was kept as an exhibit at s\.3, but "## Exhibits" has no "### s0003-reduction\.png …" record/);
+    const page = path.join(source().dir, 'source.md');
+    const record = (name: string) => `### ${name} A chart from the handbook\n\n- **Shows:** copper glazes turning red and iron bodies turning grey as the air is cut, cone by cone, with the hold marked.\n\n`;
+    const before = fs.readFileSync(page, 'utf8');
+    fs.writeFileSync(page, before + '\n## Exhibits\n\n' + ['s0002-heat-work-by-cone.png', 's0003-cone-9-01.webp', 's0003-reduction.png'].map(record).join(''));
+    assert.doesNotMatch(await warnings(), /\[exhibit\]/);
+    fs.writeFileSync(page, fs.readFileSync(page, 'utf8') + record('s0004-cooling.png'));
+    assert.match(await warnings(), /\[exhibit\][^\n]*has no kept picture named s0004-cooling\.png/);
+    fs.writeFileSync(page, before + '\n## Exhibits\n\n' + ['s0002-heat-work-by-cone.png', 's0003-cone-9-01.webp', 's0003-reduction.png'].map(record).join(''));
+    // A picture copied into the folder by hand shows like any other, and nothing says where it belongs.
+    fs.writeFileSync(path.join(exhibits, 'handmade.png'), tinyPng(10, 10));
+    assert.match(await warnings(), /exhibits\/handmade\.png wasn't kept with kf_source action "keep"/);
+    fs.rmSync(path.join(exhibits, 'handmade.png'));
+
+    // Shown in a note: the checker passes it, the note comes back with it, and so does the place it was kept at.
+    write(fx.root, 'knowledge/ceramics/DOMAIN.md', '---\ntype: domain\ntitle: Ceramics\nsummary: Clay and fire.\n---\n# Ceramics\n');
+    write(fx.root, 'knowledge/ceramics/wood-firing/TOPIC.md', '---\ntype: topic\ntitle: Wood firing\nsummary: Firing stoneware in a wood kiln.\nupdated: 2026-11-10\n---\n# Wood firing\n\n## Frame\n\nFire, air and time.\n\n## Principles\n');
+    write(
+      fx.root,
+      'knowledge/ceramics/wood-firing/notes/reduction-colours.md',
+      `---\ntype: note\nkind: reference\ntitle: Reduction colours\nsummary: What a reducing flame does to copper and iron.\nprinciples: []\nsources: [WKH]\nbasis: source\nupdated: 2026-11-10\n---\nCopper turns red and iron turns grey only when the fire is starved of air [WKH s.3].\n\n${line.replace('what it shows, in a sentence', 'Copper red and iron grey against the air setting')}\n`,
+    );
+    assert.doesNotMatch(await warnings(), /\[image\]|\[exhibit\]/);
+    assert.deepEqual((await runTool('kf_read', { ref: 'reduction-colours' })).images, [path.join(exhibits, 's0003-reduction.png')]);
+    const viewed = await runTool('kf_read', { ref: 'WKH', loc: 's.3', view: 'image' });
+    assert.deepEqual(viewed.images!.map(f => path.basename(f)).sort(), ['s0003-cone-9-01.webp', 's0003-reduction.png']);
+    await assert.rejects(runTool('kf_read', { ref: 'WKH', loc: 's.4', view: 'image' }), /no picture is kept at "s\.4"\. Pictures are kept at s\.2, s\.3\./);
+    // Reading the text of a place says which pictures are kept for it, so a later reader knows to look.
+    assert.match((await runTool('kf_read', { ref: 'WKH', loc: 's.3' })).text, /Pictures kept for this stretch: s0003-cone-9-01\.webp at s\.3; s0003-reduction\.png at s\.3/);
+    assert.doesNotMatch((await runTool('kf_read', { ref: 'WKH', loc: 's.4' })).text, /Pictures kept/);
+    // A WebP reaches a session over the server as a picture, as a PNG does.
+    const replies = await rpc({ KNOW_FU_CONFIG: fx.config, KB_PROJECT: fx.root }, [
+      { id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } } },
+      { id: 2, method: 'tools/call', params: { name: 'kf_read', arguments: { ref: 'WKH', loc: 's.3', view: 'image' } } },
+    ]);
+    assert.deepEqual(replies.find(r => r.id === 2).result.content.filter((c: any) => c.type === 'image').map((c: any) => c.mimeType).sort(), ['image/png', 'image/webp']);
+
+    // A crop is cut from the kept picture and kept beside it; one record covers both.
+    if (!has(() => findTool(loadConfig(), 'ffmpeg'))) return t.diagnostic("FFmpeg isn't installed, so the crop wasn't tried");
+    const crop = await keep({ loc: 's.3', file: png, box: '0,0,50,50' });
+    assert.equal(path.basename(crop.image!), 's0003-reduction-c0-0-500-500.png');
+    const cut = fs.readFileSync(crop.image!);
+    assert.deepEqual([cut.readUInt32BE(16), cut.readUInt32BE(20)], [100, 50]);
+    assert.match(crop.text, /"### s0003-reduction\.png <what it shows>"/);
+    // A region of a kept picture can be read at full resolution without keeping it: that crop goes in the cache.
+    // A box given as fractions is refused with the units, where it used to be dropped without a word.
+    const region = await runTool('kf_read', { ref: 'WKH', loc: 's.2', view: 'image', box: '0,0,50,50' });
+    assert.match(region.image!, /frames[\\/]s0002-heat-work-by-cone-c0-0-500-500\.png$/);
+    const part = fs.readFileSync(region.image!);
+    assert.deepEqual([part.readUInt32BE(16), part.readUInt32BE(20)], [20, 20]);
+    await assert.rejects(runTool('kf_read', { ref: 'WKH', loc: 's.2', view: 'image', box: '0.1,0.1,0.5,0.5' }), /box is "x,y,w,h" in percent/);
+    assert.doesNotMatch(await warnings(), /\[exhibit\]/);
   } finally {
     fx.cleanup();
   }

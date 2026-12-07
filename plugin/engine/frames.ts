@@ -359,6 +359,15 @@ export function frameImage(config: Config, video: string, seconds: number, outDi
   return target;
 }
 
+/** A region cut from a still picture, written as a PNG so nothing is lost twice. `box` is percent: left, top, width, height. */
+export function cropPicture(config: Config, picture: string, target: string, box: [number, number, number, number]): string {
+  if (exists(target)) return target;
+  const [x, y, w, h] = box;
+  const run = spawnSync(tool(config, 'ffmpeg'), ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-i', picture, '-frames:v', '1', '-vf', `crop=iw*${w / 100}:ih*${h / 100}:iw*${x / 100}:ih*${y / 100}`, target], { stdio: 'ignore', timeout: 120000 });
+  if (run.status !== 0 || !exists(target)) fail('EXTRACTION_FAILED', `ffmpeg couldn't cut that region from ${path.basename(picture)}.`);
+  return target;
+}
+
 /** Seconds a cached frame file shows, or null when the name isn't a frame. */
 export function frameSecond(file: string): number | null {
   const m = /^t(\d{7})(?:-c[\d-]+)?\.jpg$/.exec(file);

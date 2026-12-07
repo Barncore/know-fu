@@ -2,6 +2,14 @@
 
 Things this project learned the hard way, newest first. Each one says what happened and what to do differently.
 
+## 2026-12-08 - Try a new input on the owner's real files before trusting a fixture
+
+Keeping a picture from its own file passed its test on a hand-built PNG and a stand-in WebP. The first run on the owner's real charts refused 20 of 25: they were named `.webp` and were PNG or JPEG inside, and the code checked each file's bytes against its extension. A fixture is made by someone who knows what the code expects, so it carries the same assumption the code does. For anything that takes files from outside, run it on the real set before writing the change log, and when a name and the bytes disagree, believe the bytes.
+
+## 2026-12-08 - A rule and the one way to satisfy it are two things
+
+"A picture in the library is a kept exhibit" is a rule with reasons: the picture traces to a source and a place, has a record, and isn't in a cache. "An exhibit comes from a PDF page or a video frame" was never a rule. It was the only door, built when those were the only sources with pictures. Nobody wrote the difference down, so a session facing a folder of charts took the door for the rule and planned to wrap the charts in a PDF to get them through it. When a tool refuses something, its message and its guide should say which part is the rule, so a reader can tell a missing feature from a decision.
+
 ## 2026-12-08 - Say where a thing is still shown before saying it was cut
 
 0.17.1 took the list of every source out of the check and the status, and its notes said an agent no longer saw each source unless it asked. The owner read that as the library losing sight of its own sources, which is the thing he values it for. The overview still named all of them: the cut had removed a second and a third copy. And the copy that mattered was the costliest of the three, which nobody had measured. When a change stops printing something, look for every place it is printed, say which of them an agent relies on, and measure that one first. A grouped map of 288 sources turned out to tell a reader more than the list, at under a third of the size.

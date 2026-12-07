@@ -7,7 +7,7 @@ import { TOOLS, runTool, version } from './tools.ts';
 
 const send = (message: Record<string, unknown>) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
 
-const MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
+const MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
 
 async function call(params: any) {
   try {

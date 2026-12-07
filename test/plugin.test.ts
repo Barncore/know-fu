@@ -4,35 +4,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { checkLibrary } from '../plugin/engine/check.ts';
 import { runTool, TOOLS } from '../plugin/engine/tools.ts';
-import { builtLibrary, ENGINE, PLUGIN } from './helpers.ts';
-
-function rpc(env: Record<string, string>, requests: object[]): Promise<any[]> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(PLUGIN, 'scripts', 'launch.mjs')], { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
-    let out = '';
-    let err = '';
-    child.stdout.on('data', d => (out += d));
-    child.stderr.on('data', d => (err += d));
-    child.on('error', reject);
-    child.on('close', () => {
-      try {
-        resolve(
-          out
-            .split('\n')
-            .filter(Boolean)
-            .map(l => JSON.parse(l)),
-        );
-      } catch (error) {
-        reject(new Error(`server wrote something that isn't JSON: ${out}\n${err}\n${error}`));
-      }
-    });
-    for (const request of requests) child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...request }) + '\n');
-    child.stdin.end();
-  });
-}
+import { builtLibrary, ENGINE, PLUGIN, rpc } from './helpers.ts';
 
 test('the MCP server answers the handshake, lists the tools and runs one', async () => {
   const fx = await builtLibrary();
