@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { checkLibrary } from '../plugin/engine/check.ts';
 import { parseFrontmatter, formatFrontmatter, requoteFrontmatter } from '../plugin/engine/frontmatter.ts';
-import { loadLibrary, resolveLoc } from '../plugin/engine/library.ts';
+import { keyRanges, loadLibrary, resolveLoc } from '../plugin/engine/library.ts';
 import { search } from '../plugin/engine/search.ts';
 import { runTool } from '../plugin/engine/tools.ts';
 import { migrateLibrary } from '../plugin/engine/migrate.ts';
@@ -725,14 +725,63 @@ test('a check and the status count the sources, and a check names only the one a
     const log = write(fx.dir, 'firing-log.md', 'A season of firing logs, long enough to be registered as a source of its own in this test.\n');
     assert.match((await runTool('kf_source', { action: 'add', file: log, title: 'Firing log', key: 'LOG' })).text, /Registration committed [0-9a-f]{7}/);
     const during = (await runTool('kf_check', {})).text;
-    assert.match(during, /^- 3 sources: 1 compiled, 1 part-way through the map, 1 not mapped yet\. Set sources to list each one\.$/m);
+    // The unfinished ones are named by key, since no topic page may list them yet.
+    assert.match(during, /^- 3 sources: 1 compiled, 1 part-way through the map \(WKH\), 1 not mapped yet \(LOG\)\. Set sources to list each one\.$/m);
     assert.match(during, /^- WKH venn-the-wood-kiln-handbook \[registered\]: \d+ of \d+ words mapped \(not yet: s\.4\)/m);
     assert.doesNotMatch(during, /^- (ATK|LOG) /m);
-    // The status every session starts with counts them too, and says where the names are.
+    // The status every session starts with counts them too, and says where the map is.
     const status = (await runTool('kf_status', {})).text;
-    assert.match(status, /^- sources: 1 compiled, 1 part-way through the map, 1 not mapped yet \(kf_source with action "list" names them\)$/m);
+    assert.match(status, /^- sources: 1 compiled, 1 part-way through the map, 1 not mapped yet \(kf_brief maps them by teacher and topic\)$/m);
     assert.doesNotMatch(status, /^- (WKH|ATK|LOG) /m);
     assert.match((await runTool('kf_source', { action: 'list' })).text, /^LOG · firing-log · Firing log/m);
+  } finally {
+    restore();
+    fx.cleanup();
+  }
+});
+
+test('the overview maps every source: a teacher on one line, a single work under its topic, the rest by title', async () => {
+  const fx = await builtLibrary();
+  const restore = testIdentity();
+  try {
+    // Numbered runs fold, a gap starts a new run, and keys without a number stand alone.
+    assert.deepEqual(keyRanges(['WKH03', 'ATK', 'WKH01', 'KB2', 'WKH02', 'TT5Y', 'KB1', 'WKH05']), ['KB1-2', 'WKH01-03', 'WKH05', 'ATK', 'TT5Y']);
+    await runTool('kf_check', {});
+    // A course of three lessons by one teacher, one of them compiled, and one unread work with no author.
+    for (const [n, key] of [
+      [1, 'KD01'],
+      [2, 'KD02'],
+      [4, 'KD04'],
+    ] as const) {
+      const lesson = write(fx.dir, `kiln-days-${n}.md`, `# Kiln days, lesson ${n}\n\nWhat the kiln did on day ${n}, written out at enough length to be a source of its own.\n`);
+      assert.match((await runTool('kf_source', { action: 'add', file: lesson, title: `Kiln days, lesson ${n}`, authors: ['Tamsin Ode'], id: `kiln-days-${n}`, key })).text, /Registration committed [0-9a-f]{7}/);
+    }
+    compileSource(fx.root, 'kiln-days-1', [['The whole lesson [s.1]', 'One day at the kiln.']]);
+    const log = write(fx.dir, 'firing-log.md', 'A season of firing logs, long enough to be registered as a source of its own in this test.\n');
+    await runTool('kf_source', { action: 'add', file: log, title: 'Firing log', key: 'LOG' });
+
+    const overview = (await runTool('kf_brief', {})).text;
+    assert.match(overview, /^Sources: 6 \(3 compiled, 3 not mapped yet\)\.$/m);
+    // The teacher's three lessons share a line: how many, how far along, their keys with the run folded, what they feed.
+    assert.match(overview, /^- Tamsin Ode: 3 sources, 1 compiled, 2 not mapped yet\. Keys KD01-02, KD04\. On no topic page yet\.$/m);
+    // A single work is named by key under the topic whose page lists it with author and title.
+    assert.match(overview, /^- ceramics\/wood-firing: 2: ATK, WKH\.$/m);
+    assert.doesNotMatch(overview, /The Wood Kiln Handbook/);
+    assert.match((await runTool('kf_brief', { topic: 'ceramics/wood-firing' })).text, /^- WKH: Mara Venn, "The Wood Kiln Handbook" \(book, 2019\)$/m);
+    // A work on no topic page has nowhere else to be seen, so the overview gives its title.
+    assert.match(overview, /^- LOG "Firing log" \(not mapped yet\)$/m);
+    assert.match(overview, /kf_source with action "list" names every source by title\./);
+    // Nothing is left out: every source's key is on the overview, by name or inside a run.
+    const block = overview.slice(overview.indexOf('Sources: 6'), overview.indexOf('\nNext:'));
+    const seen = new Set<string>();
+    for (const m of block.matchAll(/\b([A-Z]+)(\d+)-(\d+)\b/g)) for (let n = Number(m[2]); n <= Number(m[3]); n++) seen.add(m[1] + String(n).padStart(m[2].length, '0'));
+    for (const m of block.matchAll(/\b[A-Z][A-Z0-9]+\b/g)) seen.add(m[0]);
+    const keys = loadLibrary(fx.root).sources.map(s => s.key);
+    assert.equal(keys.length, 6);
+    for (const key of keys) assert.ok(seen.has(key), `${key} is on the overview`);
+    assert.ok(!seen.has('KD03'), 'a run never covers a key the library does not hold');
+    // The whole list, title by title, is still one call away, and is read from the library as it stands.
+    assert.match((await runTool('kf_source', { action: 'list' })).text, /^KD04 · kiln-days-4 · Kiln days, lesson 4/m);
   } finally {
     restore();
     fx.cleanup();

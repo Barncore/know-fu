@@ -343,6 +343,52 @@ function inPageOrder(principles: Principle[], sections: Section[]): Principle[] 
 /** Sources that share an origin share a family: a book and its author's talk, or one teacher's lessons. */
 export const familyOf = (source: Source) => asText(source.fm.family) || source.id;
 
+/** The keys of the sources a topic rests on: those its principles hold evidence from, and those its notes cite. */
+export function topicSourceKeys(lib: Library, topic: Topic): Set<string> {
+  const used = new Set<string>();
+  for (const p of topic.principles) for (const key of evidenceKeys(p)) used.add(key);
+  for (const note of lib.notes) if (note.topic === topic.path && !isRetired(note)) for (const key of asList(note.fm.sources)) used.add(key);
+  return used;
+}
+
+/** How far a source has come: compiled, mapped end to end and waiting to be compiled, part-way through its map, or not mapped yet. */
+export type SourceState = 'compiled' | 'mapped' | 'part' | 'unmapped' | 'retired';
+export const STATE_WORDS: Record<SourceState, string> = { compiled: 'compiled', mapped: 'mapped and not yet compiled', part: 'part-way through the map', unmapped: 'not mapped yet', retired: 'retired' };
+export const STATES: SourceState[] = ['compiled', 'mapped', 'part', 'unmapped', 'retired'];
+
+export function sourceState(source: Source): SourceState {
+  const status = asText(source.fm.status);
+  if (status === 'compiled' || status === 'retired') return status;
+  const covered = new Set<number>();
+  for (const entry of source.map) if (entry.from >= 0) for (let i = entry.from; i <= entry.to; i++) covered.add(i);
+  if (!covered.size) return 'unmapped';
+  return source.units.some((unit, i) => !covered.has(i) && !unit.flags.includes('blank')) ? 'part' : 'mapped';
+}
+
+/** Keys in the fewest words: a numbered run such as WKH01, WKH02, WKH03 becomes WKH01-03, and the rest stand alone. */
+export function keyRanges(keys: string[]): string[] {
+  const runs = new Map<string, number[]>();
+  const alone: string[] = [];
+  for (const key of keys) {
+    const m = /^([A-Z]+)(\d+)$/.exec(key);
+    if (!m) alone.push(key);
+    else runs.set(`${m[1]} ${m[2].length}`, [...(runs.get(`${m[1]} ${m[2].length}`) ?? []), Number(m[2])]);
+  }
+  const out: string[] = [];
+  for (const [id, numbers] of [...runs].sort(([a], [b]) => a.localeCompare(b))) {
+    const [prefix, width] = id.split(' ');
+    const digits = (n: number) => String(n).padStart(Number(width), '0');
+    numbers.sort((a, b) => a - b);
+    let start = numbers[0];
+    numbers.forEach((n, i) => {
+      if (numbers[i + 1] === n + 1) return;
+      out.push(start === n ? prefix + digits(n) : `${prefix}${digits(start)}-${digits(n)}`);
+      start = numbers[i + 1];
+    });
+  }
+  return [...out, ...alone.sort((a, b) => a.localeCompare(b))];
+}
+
 /** How many sources that don't share an origin stand a given way toward a principle. Two talks by one teacher count once. */
 export function standing(lib: Library, principle: Principle, stances: string[]): number {
   const families = new Set<string>();

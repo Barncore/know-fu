@@ -28,12 +28,17 @@ import {
   resolveLoc,
   section,
   sourceByKey,
+  sourceState,
   splitSections,
+  topicSourceKeys,
   unitLabel,
   unitText,
   withoutCode,
+  keyRanges,
+  STATES,
+  STATE_WORDS,
 } from './library.ts';
-import type { Note, Doc, Library, Principle, Source, Topic } from './library.ts';
+import type { Note, Doc, Library, Principle, Source, SourceState, Topic } from './library.ts';
 import { SOURCE_KINDS, framesLooked, keptExhibits, keptPages, screenTrack } from './sources.ts';
 import { countWords, exists, formatTime, isSlug, parseTime, readText, slugify, squash, today, tokens, writeText } from './util.ts';
 
@@ -83,7 +88,7 @@ export type Report = {
   fixed: string[];
   stats: {
     topics: { path: string; principles: number; notes: number; words: number; tokens: number }[];
-    sources: { id: string; key: string; status: string; source_words: number; mapped_words: number; unmapped: string; principles: number; notes: number }[];
+    sources: { id: string; key: string; status: string; state: SourceState; source_words: number; mapped_words: number; unmapped: string; principles: number; notes: number }[];
     notes: number;
     ideas: number;
     inbox: number;
@@ -510,6 +515,7 @@ export function checkLibrary(root: string, options: { fix?: boolean } = {}): Rep
       id: source.id,
       key: source.key,
       status,
+      state: sourceState(source),
       source_words: source.sourceWords,
       mapped_words: covered.size ? mappedWords : 0,
       unmapped: covered.size && gaps.length ? ranges(gaps, source) : '',
@@ -628,9 +634,7 @@ export function nameEvidence(text: string, lib: Library): string {
 
 /** The sources a topic rests on, by key, so any citation on its pages can be read without opening another file. */
 export function sourceKeys(lib: Library, topic: Topic): string[] {
-  const used = new Set<string>();
-  for (const p of topic.principles) for (const key of evidenceKeys(p)) used.add(key);
-  for (const note of lib.notes) if (note.topic === topic.path && !isRetired(note)) for (const key of asList(note.fm.sources)) used.add(key);
+  const used = topicSourceKeys(lib, topic);
   return lib.sources
     .filter(s => used.has(s.key))
     .sort((a, b) => a.key.localeCompare(b.key))
@@ -802,14 +806,20 @@ export function commitLibrary(root: string, message: string, only?: string[], ac
 
 type SourceStat = Report['stats']['sources'][number];
 
-/** How far along the library's sources are, in a line: how many are compiled, mapped, part-way or untouched. */
-export function sourceCounts(sources: SourceStat[]): string {
-  const compiled = sources.filter(s => s.status === 'compiled').length;
-  const open = sources.filter(s => s.status !== 'compiled');
-  const partly = open.filter(s => s.mapped_words && s.unmapped).length;
-  const mapped = open.filter(s => s.mapped_words && !s.unmapped).length;
-  const untouched = open.length - partly - mapped;
-  return [compiled && `${compiled} compiled`, mapped && `${mapped} mapped and not yet compiled`, partly && `${partly} part-way through the map`, untouched && `${untouched} not mapped yet`].filter(Boolean).join(', ');
+/**
+ * How far along the library's sources are, in a line: how many are compiled, mapped, part-way or untouched. With
+ * `named`, the unfinished ones are named by key, since no topic page may list them yet and a count alone would
+ * leave a session to guess which of its sources still wait.
+ */
+export function sourceCounts(sources: { key: string; state: SourceState }[], named = false): string {
+  return STATES.map(state => {
+    const group = sources.filter(s => s.state === state);
+    if (!group.length) return '';
+    const keys = named && state !== 'compiled' && state !== 'retired' ? ` (${keyRanges(group.map(s => s.key)).join(', ')})` : '';
+    return `${group.length} ${STATE_WORDS[state]}${keys}`;
+  })
+    .filter(Boolean)
+    .join(', ');
 }
 
 export function formatReport(report: Report, options: { warnings?: boolean; sources?: boolean } = {}): string {
@@ -829,9 +839,10 @@ export function formatReport(report: Report, options: { warnings?: boolean; sour
   if (options.sources) out.push(...sources.map(line));
   else if (sources.length) {
     // A library holds hundreds of sources, and a check used to print every one on every run. What a session needs
-    // from a check is the source it is part-way through, with the pages its map doesn't cover yet.
-    out.push(`- ${count(sources.length, 'source')}: ${sourceCounts(sources)}. Set sources to list each one.`);
-    out.push(...sources.filter(s => s.status !== 'compiled' && s.mapped_words && s.unmapped).map(line));
+    // from a check is which sources are unfinished, by key, and for the one it is part-way through, the pages its
+    // map doesn't cover yet. The library overview maps every source.
+    out.push(`- ${count(sources.length, 'source')}: ${sourceCounts(sources, true)}. Set sources to list each one.`);
+    out.push(...sources.filter(s => s.state === 'part').map(line));
   }
   if (report.stats.inbox) out.push(`- inbox: ${report.stats.inbox} ${report.stats.inbox === 1 ? 'item' : 'items'} waiting to be woven in`);
   return out.join('\n');

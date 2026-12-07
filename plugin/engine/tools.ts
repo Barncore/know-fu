@@ -116,7 +116,7 @@ function status(): string {
   out.push('', `${lib.domains.length} domains, ${lib.topics.length} topics, ${report.stats.notes} notes, ${lib.sources.length} sources, ${lib.ideas.length} ideas, ${lib.inbox.length} inbox items.`);
   for (const t of report.stats.topics) out.push(`- ${t.path}: ${t.principles} principles, ${t.notes} notes`);
   // Counted, not named: a library holds hundreds of sources and every session starts here.
-  if (report.stats.sources.length) out.push(`- sources: ${sourceCounts(report.stats.sources)} (kf_source with action "list" names them)`);
+  if (report.stats.sources.length) out.push(`- sources: ${sourceCounts(report.stats.sources)} (kf_brief maps them by teacher and topic)`);
   out.push(report.errors.length ? `Check: ${report.errors.length} errors, ${report.warnings.length} warnings. Run kf_check to see them.` : `Check: no errors, ${report.warnings.length} warnings.`);
   const git = spawnSync('git', ['status', '--porcelain'], { cwd: config.library, encoding: 'utf8' });
   if (git.status === 0) {
@@ -182,7 +182,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'kf_brief',
-    description: 'Orientation. With no topic: the domains and topics the library holds. With a topic path (like "audio/mixing"): that topic\'s frame and principles, the page to hold in mind while working in the subject.',
+    description: 'Orientation. With no topic: the domains and topics the library holds, and a map of its sources by teacher and topic. With a topic path (like "audio/mixing"): that topic\'s frame and principles, the page to hold in mind while working in the subject.',
     inputSchema: { type: 'object', properties: { topic: str('A topic path such as "audio/mixing". Omit for the library overview.') } },
     run: args => ({ text: brief(loadLibrary(loadConfig().library), args.topic ? String(args.topic) : undefined) }),
   },

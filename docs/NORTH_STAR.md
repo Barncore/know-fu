@@ -75,6 +75,13 @@ The seven rules that follow:
 
 Newest first. Each entry is the owner's decision unless it says otherwise.
 
+### 8 December 2026: every source stays in view
+
+Told that a check and the status no longer named every source, the owner said that part of this tool's value is that it knows the whole library, which is what lets it decide well and integrate well, and asked for every source to stay in view at a lower cost. He approved the design before it was built.
+
+- **An agent knows everything the library was built from.** A change that saves tokens by leaving items out has to keep each one named or reachable, and say where.
+- **Group, don't hide.** Each source is named once, at the level where its name means something: a teacher's on one line with their keys, a single work under the topic that lists it, and anything on no topic page by title. Every key is on the overview or inside a numbered run.
+
 ### 8 December 2026: what the first real move showed
 
 The owner ran the move on his own library the day it shipped, while a second session was mid-ingest in the same library, and said to fix the four things that run showed.

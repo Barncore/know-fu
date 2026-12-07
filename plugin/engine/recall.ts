@@ -4,8 +4,28 @@ import path from 'node:path';
 import type { Config } from './config.ts';
 import type { Semantic } from './embed.ts';
 import { asList, asText } from './frontmatter.ts';
-import { DOMAIN_PLACEHOLDER, backing, evidenceKeys, imageFiles, noteBySlug, notePrinciples, notesUnder, isRetired, resolveLink, sourceByKey, sourceLabel, topicByPath } from './library.ts';
-import type { Doc, Domain, Note, Library, Principle, Topic } from './library.ts';
+import {
+  DOMAIN_PLACEHOLDER,
+  STATES,
+  STATE_WORDS,
+  backing,
+  evidenceKeys,
+  familyOf,
+  imageFiles,
+  keyRanges,
+  noteBySlug,
+  notePrinciples,
+  notesUnder,
+  isRetired,
+  resolveLink,
+  sourceByKey,
+  sourceLabel,
+  sourceName,
+  sourceState,
+  topicByPath,
+  topicSourceKeys,
+} from './library.ts';
+import type { Doc, Domain, Note, Library, Principle, Source, Topic } from './library.ts';
 import { search } from './search.ts';
 import type { Hit } from './search.ts';
 import { findSource, readUnits, viewUnit } from './sources.ts';
@@ -52,6 +72,73 @@ export function compactTopic(topic: Topic, limit = 2600): string {
   return text;
 }
 
+/**
+ * Every source in the library, each named once at the level where its name means something. A teacher's or a work's
+ * sources share a line: how many, how far along, their keys with numbered runs folded, and the topics they feed. A
+ * single work is named by key under the topic whose page lists it with author and title. A source on no topic page
+ * has nowhere else to be seen, so it is named here by title. Every key is on the page or inside a run, so a reader
+ * knows the whole library's sources and can place any citation. The list this replaces named 288 titles in a line,
+ * came to five sixths of the overview, and left the reader to work out who the teachers were.
+ */
+export function sourceMap(lib: Library): string[] {
+  if (!lib.sources.length) return [];
+  const states = (group: Source[]) => STATES.map(state => [state, group.filter(s => sourceState(s) === state).length] as const).filter(([, n]) => n);
+  const counted = (group: Source[]) =>
+    states(group)
+      .map(([state, n]) => `${n} ${STATE_WORDS[state]}`)
+      .join(', ');
+  // "98 sources, compiled" when they all stand alike, and the count of each state when they don't.
+  const tally = (group: Source[]) => (states(group).length === 1 ? STATE_WORDS[states(group)[0][0]] : counted(group));
+  const keys = (group: Source[]) => keyRanges(group.map(s => s.key)).join(', ');
+  const fed = new Map<string, string[]>();
+  for (const topic of lib.topics) for (const key of topicSourceKeys(lib, topic)) fed.set(key, [...(fed.get(key) ?? []), topic.path]);
+  const families = new Map<string, Source[]>();
+  for (const source of lib.sources) families.set(familyOf(source), [...(families.get(familyOf(source)) ?? []), source]);
+  // The name most of a family's sources carry. A family set by hand can hold more than one first author.
+  const named = (group: Source[]) => {
+    const names = new Map<string, number>();
+    for (const s of group) names.set(sourceName(s), (names.get(sourceName(s)) ?? 0) + 1);
+    return [...names].sort((a, b) => b[1] - a[1])[0][0];
+  };
+  const all = [...families.values()];
+  const out = [`Sources: ${lib.sources.length} (${counted(lib.sources)}).`];
+
+  const bodies = all.filter(group => group.length > 1).sort((a, b) => b.length - a.length || named(a).localeCompare(named(b)));
+  if (bodies.length) {
+    out.push('', "By teacher or body of work. One teacher's sources count once as support:");
+    for (const group of bodies) {
+      const topics = new Map<string, number>();
+      for (const s of group) for (const t of fed.get(s.key) ?? []) topics.set(t, (topics.get(t) ?? 0) + 1);
+      const byDomain = new Map<string, string[]>();
+      for (const [t] of [...topics].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) {
+        const [domain, ...rest] = t.split('/');
+        byDomain.set(domain, [...(byDomain.get(domain) ?? []), rest.join('/')]);
+      }
+      const feeds = [...byDomain].map(([domain, names]) => `${domain}: ${names.join(', ')}`).join('; ');
+      out.push(`- ${named(group)}: ${group.length} sources, ${tally(group)}. Keys ${keys(group)}. ${feeds ? `Feeds ${feeds}` : 'On no topic page yet'}.`);
+    }
+  }
+
+  const singles = all.filter(group => group.length === 1).map(group => group[0]);
+  const placed = singles.filter(s => fed.has(s.key));
+  if (placed.length) {
+    out.push('', `Single works, by the topic whose page lists them with author and title (${placed.length}; a work can feed more than one topic):`);
+    for (const topic of lib.topics) {
+      const here = placed.filter(s => fed.get(s.key)!.includes(topic.path));
+      if (!here.length) continue;
+      const open = here.filter(s => sourceState(s) !== 'compiled');
+      out.push(`- ${topic.path}: ${here.length}: ${keys(here)}.${open.length === here.length ? ' None compiled yet.' : open.length ? ` Not yet compiled: ${keys(open)}.` : ''}`);
+    }
+  }
+
+  const loose = singles.filter(s => !fed.has(s.key));
+  if (loose.length) {
+    out.push('', `On no topic page yet, so named here (${loose.length}):`);
+    for (const s of loose) out.push(`- ${s.key} "${asText(s.fm.title)}" (${STATE_WORDS[sourceState(s)]})`);
+  }
+  return out;
+}
+
 export function brief(lib: Library, topicRef?: string): string {
   if (topicRef) {
     const topic = requireTopic(lib, topicRef);
@@ -81,10 +168,10 @@ export function brief(lib: Library, topicRef?: string): string {
     if (domainSays(domain) && domainNamed(lib, domain.name)) out.push(`The domain page says what holds across these topics: kf_read ref "${domain.name}".`);
     out.push('');
   }
-  if (lib.sources.length) out.push(`Sources: ${lib.sources.map(s => `${s.key} (${asText(s.fm.title)}${asText(s.fm.status) === 'compiled' ? '' : ', ' + asText(s.fm.status)})`).join('; ')}.`);
-  if (lib.ideas.length) out.push(`Ideas on file: ${lib.ideas.length}.`);
-  if (lib.inbox.length) out.push(`Inbox: ${lib.inbox.length} saved ${lib.inbox.length === 1 ? 'item' : 'items'} not yet woven in.`);
-  out.push('', 'Next: kf_brief with a topic path loads that topic\'s frame and principles. kf_recall answers a specific question.');
+  out.push(...sourceMap(lib));
+  const waiting = [lib.ideas.length ? `Ideas on file: ${lib.ideas.length}.` : '', lib.inbox.length ? `Inbox: ${lib.inbox.length} saved ${lib.inbox.length === 1 ? 'item' : 'items'} not yet woven in.` : ''].filter(Boolean);
+  if (waiting.length) out.push(...(lib.sources.length ? [''] : []), ...waiting);
+  out.push('', `Next: kf_brief with a topic path loads that topic's frame and principles. kf_recall answers a specific question.${lib.sources.length ? ' kf_source with action "list" names every source by title.' : ''}`);
   return out.join('\n');
 }
 

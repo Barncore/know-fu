@@ -2,6 +2,14 @@
 
 Things this project learned the hard way, newest first. Each one says what happened and what to do differently.
 
+## 2026-12-08 - Say where a thing is still shown before saying it was cut
+
+0.17.1 took the list of every source out of the check and the status, and its notes said an agent no longer saw each source unless it asked. The owner read that as the library losing sight of its own sources, which is the thing he values it for. The overview still named all of them: the cut had removed a second and a third copy. And the copy that mattered was the costliest of the three, which nobody had measured. When a change stops printing something, look for every place it is printed, say which of them an agent relies on, and measure that one first. A grouped map of 288 sources turned out to tell a reader more than the list, at under a third of the size.
+
+## 2026-12-08 - A pointer to a generated file is only as fresh as the last check
+
+The new overview first sent readers to `INDEX.md` for every source's title. A test that registered three sources and then opened the index found none of them there: the index is rebuilt by a check, and registering a source doesn't run one. Point a reader at something read from the library as it stands, or say how stale the file can be.
+
 ## 2026-12-08 - A reply that names every item is free on the fixture and dear on a library
 
 A check printed one line for each source, and so did the status every session opens with. On the test library of two sources nobody could see a cost. On the owner's library of 288 it was 36 of a check's 49 kilobytes, paid on every check and every session start, and the session reading it wanted two lines. Anything a tool prints per item grows with the library while the fixture stays the same size. Print counts and the items that need attention, keep the full list behind an ask, and look at a reply's size on a real library before calling a tool's output done.

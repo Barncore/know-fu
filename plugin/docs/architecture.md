@@ -26,6 +26,8 @@ Each layer is an entry point. A broad design task starts at the topic page. A pr
 
 Above the topics, each domain has a page of its own, `knowledge/<domain>/DOMAIN.md`, written by the compiler: what the domain covers and what holds across its topics. `kf_brief` names it in the library overview once it says something, and `kf_read` opens it by the domain's name. A note, topic, source or idea that already answers to that name opens instead, so no name changed what it opens when domains became readable.
 
+The overview also maps the sources, so a session knows everything the library was built from without reading a list of it. Each source is named once, at the level where its name means something. A teacher's or a work's sources share a line: how many, how far along, their keys with numbered runs folded (`WKH01-12`), and the topics they feed. A single work is named by key under the topic whose page lists it with author and title. A source on no topic page has nowhere else to be seen, so the overview gives its title. Every key is on the page or inside a run, which a test holds to. The map grows with teachers and topics, where the flat list it replaced grew with every lesson. `kf_source` with action "list" still names every source by title, and reads the library as it stands; `INDEX.md` lists them too, as of the last check.
+
 The layers depend on each other in one useful way. The agent can compress hard when it writes notes because the source text is still there underneath. Nothing is lost by leaving common knowledge and the author's repetition in the source.
 
 ## What gets stored: the delta

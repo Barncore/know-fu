@@ -6,6 +6,23 @@ Entries before 0.6.0 describe the earlier engine, and the files and tools they n
 
 ## Unreleased
 
+### 2026-12-08 - 0.17.2: the overview maps every source, and a check names the unfinished ones
+
+Why: 0.17.1 cut the list of every source from the check and the status, and the owner asked whether an agent would still know the whole library, since that is what lets it weigh and integrate well. It would: the library overview still named every source by title. But that list was the same flat line the check had carried, 288 titles and 22,942 characters, five sixths of the overview, and it left the reader to work out who the teachers were and what fed what. The owner asked for a way to keep every source in view at a fraction of the cost.
+
+- **The overview maps the sources.** `kf_brief` with no topic names each source once, at the level where its name means something. A teacher's or a work's sources share a line: how many, how far along, their keys with numbered runs folded (`WKH01-12`), and the topics they feed. A single work is named by key under the topic whose page lists it with author and title. A source on no topic page has nowhere else to be seen, so it is named by title with how far it has got.
+- **Every key is on the page or inside a run,** so a session knows what the library was built from and can place any citation. A test holds to it, and checks that a run never covers a key the library doesn't hold.
+- **It says more than the list did.** One line per teacher shows who is in the library, how much of each, in what state and feeding which topics, and marks which sources count once as support. The list showed none of that.
+- **A check names the unfinished sources by key** in its count line: the ones mapped and not yet compiled, part-way, and not mapped yet. 0.17.1 only counted them, and no topic page may list them yet.
+- **One reading of how far a source has come.** `sourceState` in `library.ts` is used by the check, the status and the map, where the check and the status each worked it out before. `topicSourceKeys` is the one reading of which sources a topic rests on, shared by the topic page's "Source keys" list and the map.
+- The status points at the overview for the map. The overview points at `kf_source` action "list" for every title, which reads the library as it stands; `INDEX.md` is rebuilt only by a check, so it can lag a source added since.
+- What it no longer does: the overview no longer prints each source's title. A compiled source's title is on the topic page it feeds, and every title is in `kf_source` action "list" and `INDEX.md`. Nothing else is removed.
+- Library impact: none. No file format changed.
+- On the owner's library: the source block went from 22,942 characters to 6,794, and the whole overview from 27,403 to 11,317, with all 288 sources on it by name or inside a run. Most of what remains is 45 papers that are on no topic page yet and so are named by title; they leave the block as they are compiled.
+- Tests: 61 pass, 1 new: the map on a library with a teacher's numbered lessons in mixed states, single works on a topic page and an unread work, every key found on the overview, a gap in a run left as a gap, and the titles one call away. Two assertions changed for the check's and the status's new lines.
+- Not tested: any system but Windows; a fresh agent reading the new overview.
+- Documentation impact: `plugin/docs/architecture.md`, `kf_brief`'s tool description, `docs/NORTH_STAR.md`, `LESSONS.md`. The guides are unchanged: they send an agent to `kf_brief` for what the library covers, and that still holds.
+
 ### 2026-12-08 - 0.17.1: shorter check and status replies, commit messages with a body, commits by path, and a move that line endings can't stop
 
 Why: the move command had its first real run the day it shipped, on the owner's library with a second session mid-ingest, and four things showed. A check printed a line for every source on every run, and so did the status each session opens with: at 288 sources that was 35,897 bytes of a 48,899-byte check. A commit message was one line, so a session that wanted to say why amended the commit by hand afterwards. A check commits the whole library, which the other session's 30 errors in unfinished pages blocked, so this session's pages went in through git by hand, three times in a day. And git listed a page as modified whose content matched the commit, which would have stopped a move that had to rewrite it.
