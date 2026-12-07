@@ -46,11 +46,13 @@ const HELP = `Know Fu command line. Commands:
   source keep <key> <time>            keep a video frame as an exhibit (--box "x,y,w,h")
   source info <link>                  what a video link points at, before adding it (source add takes a link too)
   source relink <folder>              point sources at their recordings in a folder, found by hash (--dry-run)
-  check                               check the library (--commit "message", --errors-only)
+  check                               check the library (--commit "message" or --commit-file <file>, whose first line is the summary;
+                                      --only "path; path" to commit just those; --errors-only; --sources to list every source)
   inbox --title "…" --body "…"        save something to the inbox
   pin [topic]                         pin a topic to a project (--project, --remove)
   move <from> <to> [<from> <to> …]    move or rename a note, a principle (domain/topic#id) or a topic as one change, with every link, pin and
-                                      "principles" entry kept (--dry-run, --create, --fold, --plan <file>, --commit "message"; "move" alone explains)
+                                      "principles" entry kept (--dry-run, --create, --fold, --plan <file>, --commit "message" or
+                                      --commit-file <file>; "move" alone explains)
   migrate                             move a library from before 0.12 to principle files and notes (--dry-run)`;
 
 async function main() {
@@ -120,8 +122,18 @@ async function main() {
         max_cost: text('max_cost') ? Number(text('max_cost')) : undefined,
         dry_run: flags.dry_run === true ? true : undefined,
       });
-    case 'check':
-      return out('kf_check', { commit: text('commit'), warnings: flags.errors_only ? false : undefined });
+    case 'check': {
+      if (text('commit') && text('commit_file')) throw new Error('check takes --commit or --commit-file, not both.');
+      return out('kf_check', {
+        commit: text('commit_file') ? readText(text('commit_file')!) : text('commit'),
+        only: text('only')
+          ?.split(';')
+          .map(a => a.trim())
+          .filter(Boolean),
+        warnings: flags.errors_only ? false : undefined,
+        sources: flags.sources === true ? true : undefined,
+      });
+    }
     case 'inbox':
       return out('kf_inbox', { title: text('title'), body: text('body'), topic: text('topic') });
     case 'pin':
@@ -134,10 +146,10 @@ async function main() {
       for (let i = 0; i < rest.length; i++) {
         const key = rest[i].startsWith('--') ? rest[i].slice(2).replace(/-/g, '_') : '';
         if (!key) names.push(rest[i]);
-        else if (key === 'plan' || key === 'commit') given[key] = rest[++i] ?? '';
+        else if (key === 'plan' || key === 'commit' || key === 'commit_file') given[key] = rest[++i] ?? '';
         else given[key] = true;
       }
-      const unknown = Object.keys(given).filter(k => !['dry_run', 'create', 'fold', 'plan', 'commit', 'help'].includes(k));
+      const unknown = Object.keys(given).filter(k => !['dry_run', 'create', 'fold', 'plan', 'commit', 'commit_file', 'help'].includes(k));
       if (unknown.length) throw new Error(`move doesn't take --${unknown[0].replace(/_/g, '-')}.\n\n${MOVE_USAGE}`);
       if (given.help || (!names.length && !given.plan)) {
         console.log(MOVE_USAGE);
@@ -154,7 +166,9 @@ async function main() {
       for (let i = 0; i < names.length; i += 2) requests.push({ from: names[i], to: names[i + 1] });
       const config = loadConfig();
       requireHome(config, 'Moving or renaming');
-      const options = { dryRun: given.dry_run === true, create: given.create === true, fold: given.fold === true, message: typeof given.commit === 'string' ? given.commit : undefined };
+      if (typeof given.commit === 'string' && typeof given.commit_file === 'string') throw new Error(`move takes --commit or --commit-file, not both.\n\n${MOVE_USAGE}`);
+      const message = typeof given.commit_file === 'string' ? readText(given.commit_file) : typeof given.commit === 'string' ? given.commit : undefined;
+      const options = { dryRun: given.dry_run === true, create: given.create === true, fold: given.fold === true, message };
       // A preview writes nothing, so it doesn't wait on the lock another session may hold.
       const moved = options.dryRun ? moveThings(config, requests, options) : await withLock(config, 'moving', () => moveThings(config, requests, options));
       console.log(moved.text);

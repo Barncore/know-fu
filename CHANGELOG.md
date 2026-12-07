@@ -6,6 +6,22 @@ Entries before 0.6.0 describe the earlier engine, and the files and tools they n
 
 ## Unreleased
 
+### 2026-12-08 - 0.17.1: shorter check and status replies, commit messages with a body, commits by path, and a move that line endings can't stop
+
+Why: the move command had its first real run the day it shipped, on the owner's library with a second session mid-ingest, and four things showed. A check printed a line for every source on every run, and so did the status each session opens with: at 288 sources that was 35,897 bytes of a 48,899-byte check. A commit message was one line, so a session that wanted to say why amended the commit by hand afterwards. A check commits the whole library, which the other session's 30 errors in unfinished pages blocked, so this session's pages went in through git by hand, three times in a day. And git listed a page as modified whose content matched the commit, which would have stopped a move that had to rewrite it.
+
+- **A check counts the sources and names only the ones part-way through their map.** One line says how many are compiled, mapped and not yet compiled, part-way, and not mapped yet. A source whose map stops short is still listed with the pages it doesn't cover, since that is what a session mid-ingest reads the list for. `sources: true` (`--sources` from a shell) lists every one as before. On the owner's library the source listing went from 288 lines to one.
+- **`kf_status` counts the sources too** and says that `kf_source` with action "list" names them. On the owner's library its reply went from 321 lines to 34.
+- **A commit message can carry a body.** Its first line is the summary and the only part `log.md` keeps; lines after it are the commit's body. `kf_check`'s `commit` takes several lines, and from a shell `check --commit-file <file>` and `move --commit-file <file>` read the message from a file, which spares quoting several lines.
+- **A check can commit only what a session names.** `only` (`--only "path; path"`) takes files or folders from the library's top, and the commit takes those and `log.md`. An error inside them stops the commit; errors elsewhere are reported and left for whoever is writing those pages. The reply says how many other changed files and errors it left. The refusal of a whole-library commit names the option, so it is taught at the moment it is needed.
+- **A commit git refuses leaves no line in the log.** `commitLibrary` puts `log.md` back. Before, the line stayed and claimed a change that was never committed.
+- **A move goes by content when git says a file is edited.** The cause was found and reproduced: git compares a file's size before its content, so a page staged while its working copy had CRLF line endings and written again with LF is "modified" with an empty diff until something stages it. The move now hashes such files as git would store them and stops waiting for the ones the index already holds.
+- What it no longer does: a check and the status no longer name every source unless asked. Nothing else is removed.
+- Library impact: none. No file format changed.
+- Tests: 60 pass, 4 new, for the counts and the part-way source, a message's first line and body from the tool and from a file, a commit by path with its refusals and the log left clean, and the line-endings case, which fails with `UNCOMMITTED` when the fix is taken out. One assertion added for `move --commit-file`.
+- Not tested: any system but Windows; `only` called by a host over MCP (the tests call the tool's own function).
+- Documentation impact: `plugin/docs/architecture.md` (History), the command line's help and `move`'s usage, `docs/NORTH_STAR.md`, `LESSONS.md`. The guides are unchanged: the tool's parameter text and its refusal carry the new options, and `video.md`'s "checks and commits the whole library at once" is still what happens when nothing is named.
+
 ### 2026-12-08 - 0.17.0: moving and renaming with every reference kept, and frontmatter any YAML reader takes
 
 Why, the move: topics are made by whichever source arrives first, and the ingest guide tells an agent to split one near forty principles, but the engine gave no help. A principle's address includes its topic and a link to it can be written three ways. Measured on the owner's library: about 4,900 links, 599 `principles` entries, the busiest principle linked from 53 files. By hand a re-carve is bookkeeping, and on 5 December that cost helped decide against a split. `LESSONS.md` already has the rule: when the honest action is expensive it gets skipped or faked.

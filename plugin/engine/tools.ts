@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { checkLibrary, commitLibrary, formatReport } from './check.ts';
+import { checkLibrary, commitLibrary, formatReport, sourceCounts } from './check.ts';
 import { configPath, isHome, loadConfig, pinsFor, projectDir, requireHome, saveConfig } from './config.ts';
 import type { Config } from './config.ts';
 import { embedderLabel, embedderOf, semanticSearch, syncVectors } from './embed.ts';
@@ -80,6 +80,22 @@ function tryTool(find: () => string): string {
   }
 }
 
+/** Library paths as a caller gives them, a file or a folder each, written the way the checker names files. */
+function pathsOf(value: unknown): string[] | undefined {
+  const given = Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
+  const paths = given
+    .map(v =>
+      String(v)
+        .trim()
+        .replace(/\\/g, '/')
+        .replace(/^\.\//, '')
+        .replace(/\/+$/, ''),
+    )
+    .filter(Boolean);
+  for (const p of paths) if (path.isAbsolute(p) || /^[a-z]:/i.test(p) || p.split('/').includes('..')) fail('INVALID', `"${p}" isn't a path inside the library. Name files and folders from the library's top, like knowledge/audio/mixing.`);
+  return paths.length ? paths : undefined;
+}
+
 function status(): string {
   const out = [`Know Fu ${version()}`, `Config: ${configPath()}`];
   let config: Config;
@@ -99,7 +115,8 @@ function status(): string {
   const report = checkLibrary(config.library);
   out.push('', `${lib.domains.length} domains, ${lib.topics.length} topics, ${report.stats.notes} notes, ${lib.sources.length} sources, ${lib.ideas.length} ideas, ${lib.inbox.length} inbox items.`);
   for (const t of report.stats.topics) out.push(`- ${t.path}: ${t.principles} principles, ${t.notes} notes`);
-  for (const s of report.stats.sources) out.push(`- ${s.key} ${s.id}: ${s.status}`);
+  // Counted, not named: a library holds hundreds of sources and every session starts here.
+  if (report.stats.sources.length) out.push(`- sources: ${sourceCounts(report.stats.sources)} (kf_source with action "list" names them)`);
   out.push(report.errors.length ? `Check: ${report.errors.length} errors, ${report.warnings.length} warnings. Run kf_check to see them.` : `Check: no errors, ${report.warnings.length} warnings.`);
   const git = spawnSync('git', ['status', '--porcelain'], { cwd: config.library, encoding: 'utf8' });
   if (git.status === 0) {
@@ -367,11 +384,21 @@ export const TOOLS: Tool[] = [
     name: 'kf_check',
     description:
       'Checks the whole library: frontmatter, links, citations, quoted words against the source text, principles and their evidence, source maps and sizes. Brings the derived parts in step (the list of principles on each topic page, the notes under each principle, the index, search). With commit set to a message and no errors, records the change in log.md and commits it to the library\'s git history.',
-    inputSchema: { type: 'object', properties: { commit: str('A one-line message, such as "ingest: The Wood Kiln Handbook". Home session only.'), warnings: { type: 'boolean', description: 'Set false to list errors only.' } } },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        commit: str('A message, such as "ingest: The Wood Kiln Handbook". Its first line goes in log.md, and lines after a blank line become the commit\'s body. Home session only.'),
+        only: { type: 'array', items: { type: 'string' }, description: 'With commit: the files or folders to commit, when another session has unfinished pages in the library. Errors outside them then don\'t stop the commit.' },
+        warnings: { type: 'boolean', description: 'Set false to list errors only.' },
+        sources: { type: 'boolean', description: 'Set true to list every source, not only those part-way through their map.' },
+      },
+    },
     run: async args => {
       const config = loadConfig();
       const home = isHome(config) || process.env.KNOW_FU_WRITE_ANYWHERE === '1';
       if (args.commit) requireHome(config, 'Committing');
+      const only = pathsOf(args.only);
+      if (only && !args.commit) fail('INVALID', 'only goes with commit: it names what the commit takes.');
       const work = async () => {
         const report = checkLibrary(config.library, { fix: home });
         let embedded = '';
@@ -385,8 +412,24 @@ export const TOOLS: Tool[] = [
             embedded = `\n- semantic search: not updated (${error.message})`;
           }
         }
-        let text = formatReport(report, { warnings: args.warnings !== false }) + embedded;
-        if (args.commit) text += report.errors.length ? '\n\nNot committed: fix the errors first.' : `\n\n${commitLibrary(config.library, String(args.commit))}.`;
+        let text = formatReport(report, { warnings: args.warnings !== false, sources: args.sources === true }) + embedded;
+        if (!args.commit) return { text };
+        // A commit that names its files answers for those files. What another session is still writing can't stop it.
+        const stopping = only ? report.errors.filter(e => only.some(o => e.file === o || e.file.startsWith(o + '/'))) : report.errors;
+        if (stopping.length) {
+          text += only
+            ? `\n\nNot committed: ${stopping.length === 1 ? '1 error is' : `${stopping.length} errors are`} in what you named. Fix ${stopping.length === 1 ? 'it' : 'them'} first.`
+            : '\n\nNot committed: fix the errors first. If every one is in a page another session is still writing, commit your own pages alone: kf_check with commit and only, the files or folders that are yours.';
+          return { text };
+        }
+        const result = commitLibrary(config.library, String(args.commit), only);
+        text += `\n\n${result}.`;
+        if (only && result.startsWith('committed')) {
+          const left = spawnSync('git', ['status', '--porcelain'], { cwd: config.library, encoding: 'utf8' }).stdout.split('\n').filter(Boolean).length;
+          const elsewhere = report.errors.length;
+          if (left || elsewhere)
+            text += ` Left as they were: ${[left && `${left} other changed ${left === 1 ? 'file' : 'files'}, uncommitted`, elsewhere && `${elsewhere} ${elsewhere === 1 ? 'error' : 'errors'} outside what you named`].filter(Boolean).join(', and ')}.`;
+        }
         return { text };
       };
       return home ? withLock(config, 'checking', work) : work();

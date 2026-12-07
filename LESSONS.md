@@ -2,6 +2,14 @@
 
 Things this project learned the hard way, newest first. Each one says what happened and what to do differently.
 
+## 2026-12-08 - A reply that names every item is free on the fixture and dear on a library
+
+A check printed one line for each source, and so did the status every session opens with. On the test library of two sources nobody could see a cost. On the owner's library of 288 it was 36 of a check's 49 kilobytes, paid on every check and every session start, and the session reading it wanted two lines. Anything a tool prints per item grows with the library while the fixture stays the same size. Print counts and the items that need attention, keep the full list behind an ask, and look at a reply's size on a real library before calling a tool's output done.
+
+## 2026-12-08 - Git can call a file modified when nothing in it changed
+
+A move waits for any file that holds uncommitted edits. One page in the owner's library was listed as modified with an empty diff. Git compares a file's size before it reads the content: the page had been staged while its working copy had CRLF line endings and was written again with LF, so the committed content sat on disk at another size. `git status` said modified, `git diff` said nothing, and `git update-index --refresh` didn't clear it; only staging the file does. "Modified" from `git status` is a claim about a file's size and times, not about its words. Where the engine asks git whether someone's work is waiting in a file, it confirms by content.
+
 ## 2026-12-07 - A format the engine's own reader doesn't need is a format the files won't keep
 
 `format.md` said to quote a string that holds a colon followed by a space. The engine's reader took such a string unquoted, the checker didn't look, and of 99 summaries that needed quotes 93 had none. Nothing in the engine was wrong and every test passed. The owner found it by opening the library in Obsidian, where a strict YAML reader refused each of those blocks and showed the page as raw text. Files drift to whatever the one reader that checks them accepts. Where a guide asks for more than the engine's reader needs, either the checker enforces it or it won't hold, and a file format other tools will open should be read by one of those tools before it is called sound.

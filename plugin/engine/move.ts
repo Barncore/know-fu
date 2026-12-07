@@ -74,6 +74,7 @@ export const MOVE_USAGE = `move <from> <to> [<from> <to> …]   One change: it l
   --fold              empty a topic into one that exists; its page stays for you to fold in by hand
   --plan <file>       read the pairs from a file, one "from to" a line
   --commit "message"  the message for the move's commit; written from the moves when left out
+  --commit-file <file>  the same, read from a file: its first line is the summary, the rest the commit's body
 
 Links in all three forms, "principles", an idea's "premises" and "topics", and pins follow what moved. The move commits
 itself and only the files it changed. It ends with what is left for you: the pages whose words may now be in the wrong place.`;
@@ -930,8 +931,8 @@ function leftovers(before: Library, after: Library, plan: Plan): string[] {
 
 // ---- git ----
 
-function git(root: string, args: string[]) {
-  return spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+function git(root: string, args: string[], input?: string) {
+  return spawnSync('git', args, { cwd: root, encoding: 'utf8', ...(input === undefined ? {} : { input }) });
 }
 
 /** Library-relative paths with uncommitted or untracked changes, or null when the library has no git history to compare with. */
@@ -942,6 +943,7 @@ function uncommitted(root: string): Set<string> | null {
   // Git names paths from the top of its repository, which is the library unless someone keeps it inside a larger one.
   const prefix = git(root, ['rev-parse', '--show-prefix']).stdout.trim();
   const out = new Set<string>();
+  const edited: string[] = [];
   const parts = status.stdout.split('\0');
   for (let i = 0; i < parts.length; i++) {
     const entry = parts[i];
@@ -950,8 +952,33 @@ function uncommitted(root: string): Set<string> | null {
     // A rename is followed by the path it came from.
     if (entry[0] === 'R' || entry[0] === 'C') names.push(parts[++i] ?? '');
     for (const name of names) if (name.startsWith(prefix)) out.add(name.slice(prefix.length));
+    if (entry.startsWith(' M') && names[0].startsWith(prefix)) edited.push(names[0].slice(prefix.length));
   }
+  for (const rel of sameAsCommitted(root, edited)) out.delete(rel);
   return out;
+}
+
+/**
+ * Of the files git lists as edited, the ones that hold exactly what is committed. Git looks at a file's size before
+ * its content. A page committed while its working copy had CRLF line endings and written again with LF has the
+ * committed content at another size, so git calls it modified until something stages it, and "git diff" shows
+ * nothing. No session has work waiting in such a file, so a move doesn't wait for it.
+ */
+function sameAsCommitted(root: string, rels: string[]): string[] {
+  if (!rels.length) return [];
+  // Hashed as git would store them, line endings and all, and compared with what the index holds.
+  const hashed = git(root, ['hash-object', '--stdin-paths'], rels.join('\n') + '\n');
+  const index = git(root, ['ls-files', '-s', '-z']);
+  const ids = hashed.stdout.trim().split('\n');
+  if (hashed.status !== 0 || index.status !== 0 || ids.length !== rels.length) return [];
+  const held = new Map<string, string>();
+  for (const entry of index.stdout.split('\0')) {
+    const tab = entry.indexOf('\t');
+    if (tab < 0) continue;
+    const [, id, stage] = entry.slice(0, tab).split(' ');
+    if (stage === '0') held.set(entry.slice(tab + 1), id);
+  }
+  return rels.filter((rel, i) => held.get(rel) === ids[i].trim());
 }
 
 const findings = (report: Report, at: (rel: string) => string) => {

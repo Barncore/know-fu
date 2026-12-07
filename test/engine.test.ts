@@ -706,3 +706,99 @@ test('with no config, every tool says how to set up instead of failing obscurely
     fx.cleanup();
   }
 });
+
+test('a check and the status count the sources, and a check names only the one a session is part-way through', async () => {
+  const fx = await builtLibrary();
+  const restore = testIdentity();
+  try {
+    const short = (await runTool('kf_check', {})).text;
+    assert.match(short, /^- 2 sources: 2 compiled\. Set sources to list each one\.$/m);
+    assert.doesNotMatch(short, /\[compiled\]/);
+    // Asked for, every source is listed as it always was.
+    const full = (await runTool('kf_check', { sources: true })).text;
+    assert.match(full, /^- WKH venn-the-wood-kiln-handbook \[compiled\]: \d+ of \d+ words mapped; evidence for \d+ principles?, cited by \d+ notes?$/m);
+    assert.match(full, /^- ATK carrow-against-the-long-hold \[compiled\]/m);
+    assert.doesNotMatch(full, /Set sources to list each one/);
+    // Mid-ingest: the handbook's map stops before its last section, and a third source is registered and unread.
+    const file = path.join(fx.root, 'sources/venn-the-wood-kiln-handbook/source.md');
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('status: compiled', 'status: registered').replace(/### Cooling \[s\.4\]\n\n.*\n\n/, ''));
+    const log = write(fx.dir, 'firing-log.md', 'A season of firing logs, long enough to be registered as a source of its own in this test.\n');
+    assert.match((await runTool('kf_source', { action: 'add', file: log, title: 'Firing log', key: 'LOG' })).text, /Registration committed [0-9a-f]{7}/);
+    const during = (await runTool('kf_check', {})).text;
+    assert.match(during, /^- 3 sources: 1 compiled, 1 part-way through the map, 1 not mapped yet\. Set sources to list each one\.$/m);
+    assert.match(during, /^- WKH venn-the-wood-kiln-handbook \[registered\]: \d+ of \d+ words mapped \(not yet: s\.4\)/m);
+    assert.doesNotMatch(during, /^- (ATK|LOG) /m);
+    // The status every session starts with counts them too, and says where the names are.
+    const status = (await runTool('kf_status', {})).text;
+    assert.match(status, /^- sources: 1 compiled, 1 part-way through the map, 1 not mapped yet \(kf_source with action "list" names them\)$/m);
+    assert.doesNotMatch(status, /^- (WKH|ATK|LOG) /m);
+    assert.match((await runTool('kf_source', { action: 'list' })).text, /^LOG · firing-log · Firing log/m);
+  } finally {
+    restore();
+    fx.cleanup();
+  }
+});
+
+test("a commit message keeps its first line for the log, and the lines after it are the commit's body", async () => {
+  const fx = await builtLibrary();
+  const restore = testIdentity();
+  try {
+    const git = (...args: string[]) => spawnSync('git', args, { cwd: fx.root, encoding: 'utf8' }).stdout;
+    const done = (await runTool('kf_check', { commit: 'ingest: the handbook\r\n\r\nWhat changed and why, in a paragraph.\n\nAnd a second paragraph.\n' })).text;
+    assert.match(done, /committed [0-9a-f]{7}\./);
+    const log = fs.readFileSync(path.join(fx.root, 'log.md'), 'utf8');
+    assert.match(log, /^- \d{4}-\d{2}-\d{2} ingest: the handbook$/m);
+    assert.doesNotMatch(log, /What changed and why/);
+    assert.equal(git('log', '-1', '--format=%s').trim(), 'ingest: the handbook');
+    assert.equal(git('log', '-1', '--format=%b').trim(), 'What changed and why, in a paragraph.\n\nAnd a second paragraph.');
+    // From a shell the message can come from a file, which spares quoting several lines.
+    await runTool('kf_inbox', { title: 'A note', body: 'So there is something to commit.' });
+    const message = write(fx.dir, 'message.txt', 'inbox: a note saved\n\nSaid at more length here.\n');
+    const cli = spawnSync(process.execPath, [path.join(import.meta.dirname, '..', 'plugin', 'engine', 'cli.ts'), 'check', '--commit-file', message, '--errors-only'], { encoding: 'utf8' });
+    assert.match(cli.stdout, /committed [0-9a-f]{7}\./);
+    assert.equal(git('log', '-1', '--format=%s%n%b').trim(), 'inbox: a note saved\nSaid at more length here.');
+  } finally {
+    restore();
+    fx.cleanup();
+  }
+});
+
+test('a commit can take only the pages a session names, whatever another session has left unfinished', async () => {
+  const fx = await builtLibrary();
+  const restore = testIdentity();
+  try {
+    const git = (...args: string[]) => spawnSync('git', args, { cwd: fx.root, encoding: 'utf8' }).stdout;
+    const logged = () => fs.readFileSync(path.join(fx.root, 'log.md'), 'utf8');
+    assert.match((await runTool('kf_check', { commit: 'the fixture' })).text, /committed [0-9a-f]{7}\./);
+    // Another session is mid-ingest: a note that links to a page it hasn't written yet.
+    const theirs = 'knowledge/ceramics/wood-firing/notes/a-note-in-progress.md';
+    write(fx.root, theirs, NOTES['body-reduction-window'].replace('Body reduction only works before the body seals', 'A second look at the reduction window') + '\nSee [[a-page-not-written-yet]].\n');
+    // This session's own work.
+    const mine = 'knowledge/ceramics/wood-firing/notes/hold-at-cone-9.md';
+    fs.appendFileSync(path.join(fx.root, mine), '\nA line this session added.\n');
+    const before = logged();
+    // A commit of the whole library is refused, and says how to commit one's own pages.
+    assert.match((await runTool('kf_check', { commit: 'fix: the hold' })).text, /Not committed: fix the errors first\. If every one is in a page another session is still writing, commit your own pages alone: kf_check with commit and only/);
+    // Naming the unfinished page, or the folder it is in, doesn't get it committed either.
+    assert.match((await runTool('kf_check', { commit: 'fix: the hold', only: [theirs] })).text, /Not committed: 1 error is in what you named\. Fix it first\./);
+    assert.match((await runTool('kf_check', { commit: 'fix: the hold', only: ['knowledge\\ceramics\\wood-firing\\notes\\'] })).text, /Not committed: 1 error is in what you named/);
+    assert.equal(logged(), before);
+    // Naming its own page, the session commits that page and the log line, and is told what stayed behind.
+    const done = (await runTool('kf_check', { commit: 'fix: the hold\n\nWhy it changed.', only: [mine] })).text;
+    assert.match(done, /committed [0-9a-f]{7}\. Left as they were: \d+ other changed files?, uncommitted, and 1 error outside what you named\./);
+    assert.deepEqual(git('show', '--name-only', '--format=', 'HEAD').trim().split('\n').sort(), ['log.md', mine].sort());
+    assert.equal(git('log', '-1', '--format=%s%n%b').trim(), 'fix: the hold\nWhy it changed.');
+    assert.match(git('status', '--porcelain', '-uall'), /\?\? knowledge\/ceramics\/wood-firing\/notes\/a-note-in-progress\.md/);
+    assert.match(logged(), /fix: the hold\n$/);
+    // A commit git refuses, here for a page that doesn't exist, leaves no line in the log.
+    const after = logged();
+    assert.match((await runTool('kf_check', { commit: 'fix: nothing at all', only: ['knowledge/ceramics/no-such-page.md'] })).text, /not committed: /);
+    assert.equal(logged(), after);
+    // only names paths inside the library, and means nothing without a commit.
+    await assert.rejects(runTool('kf_check', { commit: 'x', only: ['../elsewhere'] }), /isn't a path inside the library/);
+    await assert.rejects(runTool('kf_check', { only: [mine] }), /only goes with commit/);
+  } finally {
+    restore();
+    fx.cleanup();
+  }
+});

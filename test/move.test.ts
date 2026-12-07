@@ -592,6 +592,36 @@ test('the command line runs a move from the home session only, behind the write 
     assert.equal(fx.git('log', '-1', '--format=%s').trim(), 'rename: two names said plainly');
     assert.ok(resolveLink(loadLibrary(fx.root), 'glazes', 'copper-reds-need-reduction'));
     assert.ok(!fs.existsSync(lock));
+    // The message can come from a file: its first line for the log, the rest for the commit.
+    const message = write(fx.dir, 'message.txt', 'rename: the hold named by its figure\n\nThe old name said where, the new one says how long.\n');
+    assert.match(cli(['the-forty-minute-hold', 'forty-minutes-at-cone-9', '--commit-file', message]).stdout, /^Moved\. Library committed [0-9a-f]+;/);
+    assert.equal(fx.git('log', '-1', '--format=%s%n%b').trim(), 'rename: the hold named by its figure\nThe old name said where, the new one says how long.');
+    assert.match(fx.read('log.md'), /rename: the hold named by its figure\n$/);
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('a page git calls modified only because its line endings were rewritten does not hold a move up', async () => {
+  const fx = await movable();
+  try {
+    // Staged while its working copy had CRLF line endings, then written again with LF: the committed content at
+    // another size. Git goes by the size, calls the page modified, and "git diff" shows nothing.
+    const rel = `${WOOD_DIR}/notes/body-reduction-window.md`;
+    const lf = fx.read(rel);
+    fs.writeFileSync(path.join(fx.root, rel), lf.replace(/\n/g, '\r\n'));
+    fx.git('add', '--', rel);
+    fs.writeFileSync(path.join(fx.root, rel), lf);
+    assert.equal(fx.git('status', '--porcelain').trim(), `M ${rel}`);
+    assert.equal(fx.git('diff', '--stat').trim(), '');
+    // The move has to rewrite that page. It goes through, because nobody's work is waiting in it.
+    const done = fx.move([['ceramics/wood-firing#atmosphere-decides-colour', 'ceramics/glazes']]);
+    assert.match(done.text, /^Moved\. Library committed [0-9a-f]+;/);
+    assert.match(fx.read(rel), /glazes#atmosphere-decides-colour/);
+    assert.equal(fx.git('status', '--porcelain').trim(), '');
+    // A page with words of its own waiting is still waited for.
+    fs.appendFileSync(path.join(fx.root, rel), '\nA sentence still being written.\n');
+    refused(() => fx.move([['ceramics/glazes#atmosphere-decides-colour', 'ceramics/wood-firing']]), /UNCOMMITTED: Nothing was moved or written\. 1 file this move would change has uncommitted edits/);
   } finally {
     fx.cleanup();
   }

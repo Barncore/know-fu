@@ -75,6 +75,13 @@ The seven rules that follow:
 
 Newest first. Each entry is the owner's decision unless it says otherwise.
 
+### 8 December 2026: what the first real move showed
+
+The owner ran the move on his own library the day it shipped, while a second session was mid-ingest in the same library, and said to fix the four things that run showed.
+
+- **A tool's reply is sized for a real library.** A check and the status count the sources and name only the ones that need attention. The full list is there when asked for.
+- **The agent's choices, his to overrule.** A check can commit only the files a session names. That relaxes "a check commits the whole library" for the one case of two sessions writing at once, and an error in the named files still stops it. A commit message's first line is the log's line and the rest is the commit's body. The status no longer names every source, since `kf_source` lists them.
+
 ### 7 December 2026: the engine moves and renames, and frontmatter is YAML any reader takes
 
 The owner asked how well his topics stood and what it would cost to re-carve them. Every topic in his first domain had been made by one source's own chapter, rules that cut across subjects sat under whichever chapter taught them, and the cost of moving anything was all in links: the busiest principle was linked from 53 files. He said a tool for it was a good idea and to build it, and to check it independently once built. The same day he opened the library in Obsidian and found about half of one domain's notes shown as raw text, because a summary with a colon in it is not YAML until it is quoted.

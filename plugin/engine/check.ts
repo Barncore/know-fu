@@ -749,11 +749,18 @@ function git(root: string, args: string[], input?: string) {
  * Records a change in log.md and commits it. A check's commit takes the whole library, because what it commits is
  * what the checker just passed. A tool that changes files on its own (registration, relink) passes `only`, the paths
  * it wrote, so a chapter still being written elsewhere in the library isn't committed under its message: on 4
- * December 2026 a background registration committed a whole unchecked chapter as "source: registered".
+ * December 2026 a background registration committed a whole unchecked chapter as "source: registered". A check
+ * passes `only` too when a session names its own pages, because another session's are unfinished.
+ *
+ * The message's first line is the summary, and the only part the log keeps. Lines after it are the commit's body.
+ * A commit git refuses leaves no line in the log.
  */
 export function commitLibrary(root: string, message: string, only?: string[], actor = (process.env.KB_ACTOR ?? '').trim().toLowerCase()): string {
   // Every agent commits under the owner's git identity, so the log line and the commit say which agent it was.
   const by = /^[a-z][a-z0-9-]{0,20}$/.test(actor) ? actor : '';
+  const [first, ...rest] = message.replace(/\r\n?/g, '\n').trim().split('\n');
+  const subject = first.replace(/\s+/g, ' ').trim();
+  const body = rest.join('\n').trim();
   let fresh = false;
   if (!exists(path.join(root, '.git'))) {
     const init = git(root, ['init', '-q']);
@@ -768,9 +775,10 @@ export function commitLibrary(root: string, message: string, only?: string[], ac
     fs.appendFileSync(ignore, '.obsidian/\n');
     touched.push('.gitignore');
   }
-  const line = `- ${today()} ${by ? `[${by}] ` : ''}${message.replace(/\s+/g, ' ').trim()}\n`;
+  const line = `- ${today()} ${by ? `[${by}] ` : ''}${subject}\n`;
   const log = path.join(root, 'log.md');
-  fs.appendFileSync(log, exists(log) ? line : `# Library log\n\nOne line per change, oldest first.\n\n${line}`);
+  const logged = exists(log) ? fs.readFileSync(log) : null;
+  fs.appendFileSync(log, logged ? line : `# Library log\n\nOne line per change, oldest first.\n\n${line}`);
   // A library's first commit takes everything in it, whoever makes it.
   const paths = only && !fresh ? [...only, ...touched] : null;
   // A long list of paths goes to git on its input. A command line holds about 32,000 characters on Windows, and a
@@ -779,15 +787,32 @@ export function commitLibrary(root: string, message: string, only?: string[], ac
   const named = !paths ? [] : long ? ['--pathspec-from-file=-', '--pathspec-file-nul'] : ['--', ...paths];
   const list = long ? paths!.join('\0') : undefined;
   git(root, ['add', '-A', ...named], list);
-  const commit = git(root, ['commit', '-q', '-m', message, ...(by ? ['-m', `Written by: ${by}`] : []), ...(paths ? ['--only', ...named] : [])], list);
+  const commit = git(root, ['commit', '-q', '-m', subject, ...(body ? ['-m', body] : []), ...(by ? ['-m', `Written by: ${by}`] : []), ...(paths ? ['--only', ...named] : [])], list);
   if (commit.status !== 0) {
     const text = `${commit.stdout ?? ''}${commit.stderr ?? ''}`.trim() || String(commit.error?.message ?? '');
-    return /nothing to commit|no changes added/i.test(text) ? 'nothing to commit' : `not committed: ${text.slice(0, 300)}`;
+    if (/nothing to commit|no changes added/i.test(text)) return 'nothing to commit';
+    // The log says what was committed, so a refused commit takes its line back.
+    if (logged) fs.writeFileSync(log, logged);
+    else fs.rmSync(log, { force: true });
+    git(root, ['reset', '-q', '--', 'log.md']);
+    return `not committed: ${text.slice(0, 300)}`;
   }
   return `committed ${git(root, ['rev-parse', '--short', 'HEAD']).stdout.trim()}`;
 }
 
-export function formatReport(report: Report, options: { warnings?: boolean } = {}): string {
+type SourceStat = Report['stats']['sources'][number];
+
+/** How far along the library's sources are, in a line: how many are compiled, mapped, part-way or untouched. */
+export function sourceCounts(sources: SourceStat[]): string {
+  const compiled = sources.filter(s => s.status === 'compiled').length;
+  const open = sources.filter(s => s.status !== 'compiled');
+  const partly = open.filter(s => s.mapped_words && s.unmapped).length;
+  const mapped = open.filter(s => s.mapped_words && !s.unmapped).length;
+  const untouched = open.length - partly - mapped;
+  return [compiled && `${compiled} compiled`, mapped && `${mapped} mapped and not yet compiled`, partly && `${partly} part-way through the map`, untouched && `${untouched} not mapped yet`].filter(Boolean).join(', ');
+}
+
+export function formatReport(report: Report, options: { warnings?: boolean; sources?: boolean } = {}): string {
   const out: string[] = [];
   const show = (issue: Issue) => `- ${issue.file}${issue.line ? ':' + issue.line : ''} [${issue.code}] ${issue.message}`;
   out.push(report.errors.length ? `${report.errors.length} ${report.errors.length === 1 ? 'error' : 'errors'} to fix:` : 'No errors.');
@@ -796,12 +821,18 @@ export function formatReport(report: Report, options: { warnings?: boolean } = {
   if (report.fixed.length) out.push('', 'Brought in step:', ...report.fixed.map(f => `- ${f}`));
   out.push('', 'Library:');
   for (const t of report.stats.topics) out.push(`- ${t.path}: ${t.principles} principles, ${t.notes} notes (${t.words} words), topic page about ${t.tokens} tokens`);
-  for (const s of report.stats.sources)
-    out.push(
-      s.mapped_words
-        ? `- ${s.key} ${s.id} [${s.status}]: ${s.mapped_words} of ${s.source_words} words mapped${s.unmapped ? ` (not yet: ${s.unmapped})` : ''}; evidence for ${count(s.principles, 'principle')}, cited by ${count(s.notes, 'note')}`
-        : `- ${s.key} ${s.id} [${s.status}]: ${s.source_words} words, not mapped yet; evidence for ${count(s.principles, 'principle')}, cited by ${count(s.notes, 'note')}`,
-    );
+  const line = (s: SourceStat) =>
+    s.mapped_words
+      ? `- ${s.key} ${s.id} [${s.status}]: ${s.mapped_words} of ${s.source_words} words mapped${s.unmapped ? ` (not yet: ${s.unmapped})` : ''}; evidence for ${count(s.principles, 'principle')}, cited by ${count(s.notes, 'note')}`
+      : `- ${s.key} ${s.id} [${s.status}]: ${s.source_words} words, not mapped yet; evidence for ${count(s.principles, 'principle')}, cited by ${count(s.notes, 'note')}`;
+  const sources = report.stats.sources;
+  if (options.sources) out.push(...sources.map(line));
+  else if (sources.length) {
+    // A library holds hundreds of sources, and a check used to print every one on every run. What a session needs
+    // from a check is the source it is part-way through, with the pages its map doesn't cover yet.
+    out.push(`- ${count(sources.length, 'source')}: ${sourceCounts(sources)}. Set sources to list each one.`);
+    out.push(...sources.filter(s => s.status !== 'compiled' && s.mapped_words && s.unmapped).map(line));
+  }
   if (report.stats.inbox) out.push(`- inbox: ${report.stats.inbox} ${report.stats.inbox === 1 ? 'item' : 'items'} waiting to be woven in`);
   return out.join('\n');
 }
