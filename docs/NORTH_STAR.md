@@ -75,6 +75,16 @@ The seven rules that follow:
 
 Newest first. Each entry is the owner's decision unless it says otherwise.
 
+### 10 December 2026: one call where agents wrote loops (0.21.0)
+
+The third phase of the plan approved this day, released on the owner's word ("Then do the same for 0.21.0").
+
+- **Batch and reading commands,** each replacing a script several threads wrote: registering from a list, keeping every exhibit a page records, drafting "What it changed", reading several places at once, and finding words across a teacher's sources.
+- **Edit specs name what they remove.** A batch of find-and-replace pairs is a dry run first and names every citation, quotation, link and picture it would drop. It doesn't judge a grouping: that stays a reader's look.
+- **Registration says when a source repeats another of its family,** by shared runs of words, and decides nothing.
+- **Three of the agents' choices, his to overrule:** runs of eight words rather than whole sentences for repeats (a re-transcription splits sentences differently: 61% against 96%); the library itself as the list of what a manifest has done; and `--fill` beside the draft of "What it changed", because the threads' scripts wrote text rather than drafting it.
+- **How to tell whether it worked.** The next ingest's working folder holds no register, keep-exhibits, line-printing, fill-changed or fold scripts.
+
 ### 10 December 2026: a run keeps a card, and the check names what is due (0.20.0)
 
 The second phase of the plan approved this day. The owner said to release it without waiting for him ("install and push 0.20.0 to main once it's finished").

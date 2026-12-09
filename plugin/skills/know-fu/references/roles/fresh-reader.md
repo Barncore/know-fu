@@ -15,7 +15,7 @@ Open no source until Job 1 is in your report. Then write its receipt as the firs
 Then read the sources your dispatch names and look for, in this order:
 
 1. **Omissions:** specifics in the source that would change what a practitioner does and that nothing in the pages carries.
-2. **Gap lines:** every sentence that says a teacher or a source leaves something out. Search the source in view, and every other source of that `family` your dispatch lets you read, for the thing it says is missing. What one lesson leaves out, another often gives.
+2. **Gap lines:** every sentence that says a teacher or a source leaves something out. Search the source in view, and every other source of that `family` your dispatch lets you read, for the thing it says is missing (`cli.ts read --find "words" <family>` lists the lines that hold the words). What one lesson leaves out, another often gives.
 3. **Unsupported statements:** sentences the cited place doesn't support, counting a quotation that is word for word but means something else once the lines around it are read, a number tied to the wrong condition, and a claim widened past its source.
 
 ## Each finding, one layout
@@ -49,3 +49,4 @@ End with these headings, in this order:
 - **Not covered:** what you didn't read or check, and why.
 - **Counts:** findings by verdict and kind, and how many checked lines hold.
 - **For the lead:** the findings that change a principle's statement, a Merit line or a number at a decision point, since the lead opens those before applying them.
+- **Edit spec:** the WRONG and PARTLY fixes as a JSON block the lead can run with `cli.ts edit`: `[{"file": "<page path>", "edits": [{"find": "<the sentence exactly as the page has it>", "replace": "<Should say>", "why": "<the source's words> [KEY 12:34]"}]}]`. Each `find` must occur exactly once in its file.

@@ -44,7 +44,7 @@ Test a guide change the way it will be used: give a fresh agent the skill and a 
 
 ## Before you commit
 
-Run `npm test`. Run `npm run check:release -- --staged`, which looks through the staged files for private paths, credential patterns and broken links, and makes sure the change log came along. Then look at what you're about to push yourself: the repository is public.
+Run `npm test`. Run `npm run check:release -- --staged`, which looks through the staged files for private paths, credential patterns, broken links and the names on the owner's private list (`~/.know-fu/private-terms.txt`: the sources and teachers they ingested, and their keys; add a source there when it is ingested), and makes sure the change log came along. Then look at what you're about to push yourself: the repository is public.
 
 A change under `plugin/` bumps the version in `package.json` and both plugin manifests, because hosts key their installed copy by version. Every finished change to behaviour, format, setup or guides gets a dated entry in `CHANGELOG.md` and a matching doc update, or an explicit "Documentation impact: none" with the reason. Things learned the hard way go in `LESSONS.md`.
 

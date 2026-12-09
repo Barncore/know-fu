@@ -6,9 +6,10 @@ import type { Config } from './config.ts';
 import { assemble, captionCues, chunkPlan, extract, findTool, isMedia, isVideo, pdfPageExhibit, pdfPageImage, pdfText, timeUnits } from './extract.ts';
 import { download, isLink, linkInfo } from './links.ts';
 import type { Runner } from './links.ts';
+import { repeatNote, repeatShares } from './repeats.ts';
 import { cropPicture, frameImage, frameSecond, loadTrack, mapScreen, parseBox, screenFor } from './frames.ts';
 import { formatFrontmatter, asList, asText } from './frontmatter.ts';
-import { isRetired, loadLibrary, originalPath, resolveLoc, section, unitText, unitLabel } from './library.ts';
+import { isRetired, loadLibrary, originalPath, resolveLoc, section, splitSections, unitText, unitLabel } from './library.ts';
 import type { Library, Source } from './library.ts';
 import { countWords, exists, fail, fileSha, formatTime, isInside, isSlug, parseTime, readText, slugify, today, writeJson, writeText } from './util.ts';
 
@@ -223,6 +224,12 @@ async function prepare(config: Config, options: AddOptions, releases: (() => voi
         `The text names ${named.length} picture ${named.length === 1 ? 'file' : 'files'} beside it (${named.slice(0, 6).join(', ')}${named.length > 6 ? ', …' : ''}), which stay where they are. Open the ones the text leans on, and keep each one a claim relies on with kf_source action "keep": ref, loc (the place that discusses it) and file (its full path).`,
       );
   }
+  // A source that repeats one the library holds is said to at once, before anyone reads it. Within the family only:
+  // a repeat comes from the same origin, and a family of 98 sources is compared in about a tenth of a second. A
+  // recording is compared after it is transcribed, so this saves the reading and not the transcription.
+  const family = familyOf(options, id);
+  const repeated = repeatNote(repeatShares(text, lib.sources.filter(s => asText(s.fm.family) === family)), family);
+  if (repeated) extracted.notes.push(repeated);
   writeText(path.join(staging, 'text.txt'), text);
   writeJson(path.join(staging, 'units.json'), units);
   // A recording on the owner's drive stays where it is: the library records where, and the hash proves which
@@ -279,6 +286,11 @@ export function namedPictures(file: string, text: string): string[] {
   return [...found.values()];
 }
 
+/** One teacher's lessons share an origin, so by default they share a family and count once as support. */
+function familyOf(options: AddOptions, id: string): string {
+  return options.family ?? (slugify(options.authors?.[0] ?? '') || id);
+}
+
 /** Refuses an id, a file or a key the library already holds. */
 function settled(lib: Library, want: { id: string; sha: string; key?: string }) {
   const taken = new Set([...lib.notes.map(a => a.slug), ...lib.ideas.map(i => i.slug), ...lib.sources.map(s => s.id)]);
@@ -320,8 +332,7 @@ export function finishSource(config: Config, prepared: Prepared) {
       kind,
       authors: options.authors ?? [],
       year: options.year,
-      // One teacher's lessons share an origin, so by default they share a family and count once as support.
-      family: options.family ?? (slugify(options.authors?.[0] ?? '') || id),
+      family: familyOf(options, id),
       url: options.url,
       added: today(),
       status: 'registered',
@@ -647,6 +658,81 @@ export function keepExhibit(config: Config, source: Source, loc: string, box?: s
   const line = 'sources/*/exhibits/';
   if (exists(ignore) && !fs.readFileSync(ignore, 'utf8').split(/\r?\n/).includes(line)) fs.appendFileSync(ignore, `${line}\n`);
   return target;
+}
+
+/** One record under a source page's "## Exhibits": what its heading names, and the crop its "- **Crop:**" line gives. */
+export type ExhibitRecord = { heading: string; line: number; time?: number; page?: number; picture?: string; box?: string };
+
+/**
+ * The exhibit records a source page holds. A heading starts with what it records: a moment ("12:36"), a page
+ * ("p.112") or a picture kept from its own file ("s0003-name.png"), as the checker reads it. A record may carry a
+ * "- **Crop:** x,y,w,h" line, the region of the frame that shows the point; by 10 December agents had written one
+ * under 512 of the owner's 1,468 records, never two, so the crop is kept with the frame.
+ */
+export function exhibitRecords(source: Source): ExhibitRecord[] {
+  const block = section(source.sections, 'Exhibits');
+  if (!block) return [];
+  return splitSections(block.raw, block.line + 1, 3).map(record => {
+    const first = record.title.split(/\s+/)[0] ?? '';
+    const crop = /^\s*[-*]\s+\*\*Crop:\*\*\s*(\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?)/m.exec(record.raw)?.[1].replace(/\s+/g, '');
+    const out: ExhibitRecord = { heading: record.title, line: record.line, ...(crop ? { box: crop } : {}) };
+    const page = /^p\.(\d+)$/.exec(first);
+    if (page) return { ...out, page: Number(page[1]) };
+    if (PICTURE_EXT.test(first)) return { ...out, picture: first };
+    const at = parseTime(first);
+    return at === null ? out : { ...out, time: at };
+  });
+}
+
+export type RecordKept = { record: ExhibitRecord; outcome: 'kept' | 'already kept' | 'problem'; detail: string };
+
+/**
+ * Keeps every frame, page and picture crop the exhibit records on a source page name, so a writer who has written the
+ * records needs one call and not one per record. A frame or page already kept is left as it is and its video or PDF
+ * isn't opened, so a second run after the original has moved still reports the source in full.
+ */
+export function keepRecords(config: Config, source: Source): RecordKept[] {
+  const out: RecordKept[] = [];
+  const has = (name: string) => exists(path.join(exhibitsDir(source), name));
+  for (const record of exhibitRecords(source)) {
+    try {
+      const cut = record.box ? parseBox(record.box) : undefined;
+      const crop = cut ? `-c${cut.map(v => Math.round(v * 10)).join('-')}` : '';
+      if (record.picture) {
+        // A picture kept from its own file was kept before its record could be headed with its name. What may be
+        // missing is the crop the record asks for, cut from the kept copy.
+        if (!has(record.picture)) {
+          out.push({ record, outcome: 'problem', detail: `no kept picture named ${record.picture}. Keep it again with source keep ${source.key} <loc> --file <its image file>, which gives the name to head the record with.` });
+          continue;
+        }
+        const target = record.picture.replace(/\.\w+$/, '') + crop + '.png';
+        if (!cut || has(target)) {
+          out.push({ record, outcome: 'already kept', detail: cut ? target : record.picture });
+          continue;
+        }
+        cropPicture(config, path.join(exhibitsDir(source), record.picture), path.join(exhibitsDir(source), target), cut);
+        out.push({ record, outcome: 'kept', detail: target });
+        continue;
+      }
+      if (record.page === undefined && record.time === undefined) {
+        out.push({ record, outcome: 'problem', detail: 'the heading starts with no time, page or picture file, so there is nothing to keep. Write it as "### 12:36 What the frame shows" or "### p.112 What the figure shows".' });
+        continue;
+      }
+      const stem = record.page !== undefined ? `p${String(record.page).padStart(4, '0')}` : `t${String(Math.round(record.time! * 10)).padStart(7, '0')}`;
+      const ext = record.page !== undefined ? '.png' : '.jpg';
+      const target = stem + crop + ext;
+      if (has(stem + ext) && has(target)) {
+        out.push({ record, outcome: 'already kept', detail: target });
+        continue;
+      }
+      const loc = record.page !== undefined ? `p.${record.page}` : formatTime(record.time!);
+      const kept = keepExhibit(config, source, loc, record.box);
+      out.push({ record, outcome: 'kept', detail: path.basename(kept) });
+    } catch (error: any) {
+      out.push({ record, outcome: 'problem', detail: `${error?.code ? `${error.code}: ` : ''}${error?.message ?? error}` });
+    }
+  }
+  return out;
 }
 
 /** The picture formats a Markdown viewer shows and a model can be sent. */

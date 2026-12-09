@@ -2,6 +2,18 @@
 
 Things this project learned the hard way, newest first. Each one says what happened and what to do differently.
 
+## 2026-12-10 - A release check that knows only paths lets a name through
+
+`AGENTS.md` keeps anything naming a source the owner ingested out of this public repository. Two releases shipped such names anyway, in change-log measurements, role-file examples and engine comments, because the agent writing them had the library's sources in its head and the release check looked only for private paths and credentials. A rule nothing checks is kept only as long as someone remembers it. The names now live in a list outside the repository that the check reads; add a source's name and key there when it is ingested.
+
+## 2026-12-10 - Check the story a plan tells about a script before replaying it
+
+The plan said a thread's lost-content check had caught two folds that dropped content, and asked for the new edit command to flag the same fold. The transcripts showed the check reported nothing missing; the two bad folds were wrong groupings that a reader caught, and the check's only alarms in another course were false. The replay passed by flagging nothing. A figure in a plan that came from a summary needs its transcript read before it becomes a test's expected result.
+
+## 2026-12-10 - Hash runs of words, not sentences, to find a repeated recording
+
+A lesson released again under a new title shared 96% of its eight-word runs with the earlier lesson and only 59 to 61% of its sentences, because each transcription splits the same speech into sentences at different places. Compare text that came through a transcriber by overlapping runs of words.
+
 ## 2026-12-10 - A line about the change in front of it speaks once
 
 The domain-page line on the check's reply fires on the change that brings a new topic or teacher. Once that change is committed, the next check compares against a HEAD that already holds the topic, and the line never prints again, though the domain page still doesn't name it. That is the right trade for a reminder the lead reads at the commit (a standing warning measured on 7 December printed 117 lines on a library that prints 4), but it means a lead who commits past the line has lost it. Decide for each such line whether it should speak once or stand, and say which in the guide.

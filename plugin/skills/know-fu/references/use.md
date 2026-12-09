@@ -12,7 +12,7 @@ For a compound question, split it into the sub-questions an expert would ask and
 
 When recall says nothing in the library clearly answers a question, take it at its word. It has checked how much of the question the nearest notes and source pages cover, with the question's rare terms counting most, so its "nearest notes" in that case are near in vocabulary only.
 
-When the compiled layer doesn't settle something, the sources are underneath. `kf_recall` lists where the original text speaks to a question, and `kf_read` with a source key and a locator returns those pages. Read the original when a detail carries weight, when a note's paraphrase is ambiguous, or when the owner will act on a number.
+When the compiled layer doesn't settle something, the sources are underneath. `kf_recall` lists where the original text speaks to a question, and `kf_read` with a source key and a locator returns those pages; several locators in one call (`ATK 2:17 5:40`) return each place in turn. Read the original when a detail carries weight, when a note's paraphrase is ambiguous, or when the owner will act on a number.
 
 ## Saying where the footing comes from
 

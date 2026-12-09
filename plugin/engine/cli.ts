@@ -4,7 +4,8 @@
 //   node cli.ts init <library folder>
 //   node cli.ts new audio/mixing --title "Mixing" --summary "…"
 //   node cli.ts source add <file> --title "…" --authors "A; B" --year 2018 --key WKH
-//   node cli.ts read WKH p.67-80        node cli.ts read WKH p.112 --view image
+//   node cli.ts read WKH p.67-80        node cli.ts read WKH p.112 --view image        node cli.ts read ATK 2:17 5:40 WKH p.3
+//   node cli.ts read --find "long hold" ATK        node cli.ts edit fixes.json --write
 //   node cli.ts recall "how do I …" --topic audio/mixing --budget 10000
 //   node cli.ts check --commit "ingest: …"        node cli.ts check --files "notes/R05.md; staging/skills"
 //   node cli.ts move audio/mixing#gain-before-tone audio/mastering --dry-run
@@ -18,6 +19,11 @@ import { readText } from './util.ts';
 import { loadLibrary } from './library.ts';
 import { listQuestions, weighQuestions } from './questions.ts';
 import { absenceGaps, weighAbsences } from './absence.ts';
+import { findInSources } from './recall.ts';
+import { EDIT_USAGE, editFiles } from './edit.ts';
+import { MANIFEST_USAGE, addManifest } from './manifest.ts';
+import { findSource, keepRecords } from './sources.ts';
+import { draftChanged, fillChanged } from './changed.ts';
 
 function parse(argv: string[]): { positional: string[]; flags: Record<string, string | boolean> } {
   const positional: string[] = [];
@@ -44,10 +50,25 @@ const HELP = `Know Fu command line. Commands:
   brief [topic]                       library overview, or one topic's frame and principles
   recall "<question>"                 answer material (--topic, --budget, --gists, --ideas)
   read <ref> [loc]                    a note, topic, domain page, source, or source text (--view image|layout|screen|filmstrip; --box "x,y,w,h" in percent crops a frame or a kept picture)
+  read <key> <loc> <loc> …            several places in one reply: "read ATK 2:17 5:40 WKH p.3", or citations pasted whole, brackets and all.
+                                      A bare moment shows the line it falls in with one either side (--around <n> for more); a range or page shows whole
+  read --find "words" [key|family …]  the lines of a source, of every source in a family, or of the library that hold every one of the words
+                                      (any order, each the start of a word, case ignored), each as a citation names it; the first 80, and says when it cut
+  edit <spec.json>                    find-and-replace pairs in many files, each pair matching exactly once or nothing is written; a dry run unless
+                                      --write; names every citation, quotation, link and picture a pair would remove ("edit" alone explains)
   connect <from> [to]                 how two ideas link
   source add <file> | source list     register a source (--title, --authors "A; B", --year, --kind, --id, --key, --family, --url, --max-cost, --topic, --terms "a; b")
+  source add --manifest <file.json>   register the sources a JSON list names, one at a time: skips any the library already holds, so a rerun
+                                      carries on, and stops at the first SPEND_LIMIT (--max-cost for entries with no cap of their own,
+                                      --dry-run, keys or ids after the file for just those; "source add --manifest" alone shows the format)
   source keep <key> <loc>             keep a video frame ("12:34") or a PDF page ("p.112") as an exhibit (--box "x,y,w,h"), or a picture
                                       that came as its own file, at the place that discusses it (--file <image>, --name <short-name>)
+  source keep <key> … --records       keep every frame, page and crop that the "## Exhibits" records on those sources' pages name, a
+                                      "- **Crop:** x,y,w,h" line in a record keeping that crop too
+  source changed <key> …              draft each source's "What it changed" from the evidence entries that name it and the library's git
+                                      history; writes nothing (--since <commit>, default the commit that registered it)
+  source changed --fill <file.json>   write {"KEY": "text", …} into each page's "What it changed", in place of the placeholder or as one
+                                      more paragraph, and mark a page with no TODO left compiled
   source info <link>                  what a video link points at, before adding it (source add takes a link too)
   source relink <folder>              point sources at their recordings in a folder, found by hash (--dry-run)
   check                               check the library (--commit "message" or --commit-file <file>, whose first line is the summary;
@@ -110,11 +131,35 @@ async function main() {
         ideas: flags.ideas === true,
       });
     case 'read':
-    case 'text':
-      return out('kf_read', { ref: positional[0], loc: positional[1], view: text('view'), box: text('box') });
+    case 'text': {
+      if (flags.find !== undefined) {
+        // A shell command and not a tool parameter: a tool's description is in context for every chat.
+        if (flags.find === true) throw new Error('read --find needs the words: read --find "long hold" ATK, or a family.');
+        console.log(findInSources(loadLibrary(loadConfig().library), text('find')!, positional));
+        return;
+      }
+      const around = text('around') === undefined ? undefined : Number(text('around'));
+      if (around !== undefined && !(around >= 0)) throw new Error('--around takes a number of lines, like --around 2.');
+      return out('kf_read', { ref: positional[0], loc: positional.slice(1).join(' ') || undefined, view: text('view'), box: text('box'), around });
+    }
+    case 'edit': {
+      // A shell command and not a tool, as move is. Writes only with --write, and names what went missing either way.
+      // "--write" takes no value, so "edit --write spec.json" names the spec too.
+      const spec = positional[0] ?? (typeof flags.write === 'string' ? flags.write : undefined);
+      if (!spec || flags.help) {
+        console.log(EDIT_USAGE);
+        return;
+      }
+      const unknown = Object.keys(flags).filter(k => k !== 'write');
+      if (unknown.length) throw new Error(`edit doesn't take --${unknown[0].replace(/_/g, '-')}.\n\n${EDIT_USAGE}`);
+      console.log(editFiles(loadConfig(), spec, { write: flags.write !== undefined }).text);
+      return;
+    }
     case 'connect':
       return out('kf_connect', { from: positional[0], to: positional[1] });
     case 'source':
+      // Commands over many sources at once are shell commands and not tool actions: a tool's description is in context for every chat.
+      if (positional[0] === 'changed' || (positional[0] === 'add' && flags.manifest !== undefined) || (positional[0] === 'keep' && flags.records !== undefined)) return sourceBatch(positional, flags);
       return out('kf_source', {
         action: positional[0] ?? 'list',
         file: positional[0] === 'keep' ? text('file') : positional[1],
@@ -236,6 +281,74 @@ async function main() {
     default:
       throw new Error(`Unknown command "${command}".\n\n${HELP}`);
   }
+}
+
+/** source add --manifest, source keep --records and source changed: one call for what the agents of December's ingests scripted. */
+async function sourceBatch(positional: string[], flags: Record<string, string | boolean>) {
+  // A flag that takes no value swallows the word after it ("--records WKH"), which here is one more key.
+  const swallowed = (k: string) => (typeof flags[k] === 'string' ? [flags[k] as string] : []);
+  const config = loadConfig();
+  const [action, ...names] = positional;
+  if (action === 'add') {
+    const file = typeof flags.manifest === 'string' ? flags.manifest : names.shift();
+    if (!file || flags.help) {
+      console.log(MANIFEST_USAGE);
+      return;
+    }
+    requireHome(config, 'Adding sources');
+    const maxCost = typeof flags.max_cost === 'string' ? Number(flags.max_cost) : undefined;
+    if (maxCost !== undefined && !(maxCost >= 0)) throw new Error(`--max-cost is an amount, like 0.05; got "${flags.max_cost}".`);
+    const summary = await addManifest(config, file, {
+      maxCost,
+      only: [...names, ...swallowed('dry_run')],
+      dryRun: flags.dry_run !== undefined,
+      add: async entry => (await runTool('kf_source', { action: 'add', ...entry })).text,
+      print: text => console.log(text),
+    });
+    console.log(summary);
+    if (/ failed [1-9]|Stopped at /.test(summary)) process.exitCode = 1;
+    return;
+  }
+  if (action === 'keep') {
+    const keys = [...swallowed('records'), ...names];
+    if (!keys.length) throw new Error('source keep --records needs the source keys: source keep WKH ATK --records.');
+    requireHome(config, 'Keeping exhibits');
+    const lib = loadLibrary(config.library);
+    const sources = keys.map(k => findSource(lib, k));
+    let problems = 0;
+    for (const source of sources) {
+      // One source at a time under the lock, so a check or a registration elsewhere waits seconds, not the whole run.
+      const results = await withLock(config, `keeping the exhibits recorded for ${source.key}`, () => keepRecords(config, source), 60);
+      const count = (o: string) => results.filter(r => r.outcome === o).length;
+      problems += count('problem');
+      console.log(`${source.key} (${source.id}): ${results.length} ${results.length === 1 ? 'record' : 'records'}, ${count('kept')} kept now, ${count('already kept')} kept before, ${count('problem')} with a problem`);
+      for (const r of results.filter(r => r.outcome !== 'already kept')) console.log(`- ${r.record.heading.split(/\s+/)[0]}${r.record.box ? ` crop ${r.record.box}` : ''}: ${r.outcome === 'kept' ? `kept ${r.detail}` : r.detail}`);
+      if (!results.length) console.log('- no "## Exhibits" records on its page');
+    }
+    if (sources.length) console.log(`\nShow one in a note or a principle with ![what it shows](../../../../sources/<id>/exhibits/<file>).`);
+    if (problems) process.exitCode = 1;
+    return;
+  }
+  // changed
+  if (flags.fill !== undefined) {
+    if (typeof flags.fill !== 'string') throw new Error('source changed --fill needs a JSON file: {"KEY": "text", …}.');
+    requireHome(config, 'Writing "What it changed"');
+    let texts: Record<string, unknown>;
+    try {
+      texts = JSON.parse(readText(flags.fill));
+    } catch (error: any) {
+      throw new Error(`${flags.fill} isn't a JSON object of key to text: ${error.message}`);
+    }
+    if (!texts || typeof texts !== 'object' || Array.isArray(texts)) throw new Error(`${flags.fill} isn't a JSON object of key to text, like {"KEY": "text"}.`);
+    const results = await withLock(config, 'writing "What it changed"', () => fillChanged(loadLibrary(config.library), texts), 60);
+    for (const r of results) console.log(`${r.key}: ${r.outcome}. ${r.detail}`);
+    if (results.some(r => r.outcome === 'problem')) process.exitCode = 1;
+    return;
+  }
+  if (!names.length) throw new Error('source changed needs the source keys: source changed WKH ATK, or --fill <file.json> to write the section.');
+  const lib = loadLibrary(config.library);
+  const since = typeof flags.since === 'string' ? flags.since : undefined;
+  console.log(names.map(k => draftChanged(lib, findSource(lib, k), { since })).join('\n\n----------\n\n'));
 }
 
 main().catch(error => {

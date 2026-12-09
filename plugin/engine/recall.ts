@@ -18,18 +18,21 @@ import {
   notesUnder,
   isRetired,
   resolveLink,
+  resolveLoc,
   sourceByKey,
   sourceLabel,
   sourceName,
   sourceState,
   topicByPath,
   topicSourceKeys,
+  unitLabel,
+  unitText,
 } from './library.ts';
 import type { Doc, Domain, Note, Library, Principle, Source, Topic } from './library.ts';
 import { search } from './search.ts';
 import type { Hit } from './search.ts';
 import { findSource, readUnits, viewUnit } from './sources.ts';
-import { exists, fail, readText, tokens } from './util.ts';
+import { exists, fail, formatTime, parseTime, readText, tokens } from './util.ts';
 
 const firstSentence = (text: string) => (/^.*?[.!?](?=\s|$)/.exec(text.trim())?.[0] ?? text.trim()).trim();
 
@@ -419,7 +422,8 @@ export function recall(lib: Library, options: RecallOptions, semantic?: Semantic
 
 // ---- read ----
 
-export type ReadOptions = { ref: string; loc?: string; view?: 'text' | 'image' | 'layout' | 'screen' | 'filmstrip'; box?: string };
+/** `around`: how many transcript lines either side of a bare moment a read of several places shows (default 1). */
+export type ReadOptions = { ref: string; loc?: string; view?: 'text' | 'image' | 'layout' | 'screen' | 'filmstrip'; box?: string; around?: number };
 /** `image` is the first of `images`, kept for callers that show one. */
 export type ReadResult = { text: string; image?: string; images?: string[] };
 
@@ -433,6 +437,19 @@ function withPictures(doc: Doc): ReadResult {
 export function read(lib: Library, config: Config, options: ReadOptions, guides?: string): ReadResult {
   const ref = String(options.ref ?? '').trim();
   if (!ref) fail('INVALID', 'Give kf_read a ref: a note name, a topic path, a source key, "index", or "guide:<name>".');
+  // Several places, or citations pasted whole ("[ATK 0:20] [WKH s.3]"), come back in one reply.
+  const firstWord = ref.replace(/^\[/, '').split(/[\s\]]/)[0];
+  const placesInRef = ref.includes('[') || (/\s/.test(ref) && Boolean(sourceNamed(lib, firstWord)));
+  if (placesInRef || /[\s,;[]/.test(String(options.loc ?? '').trim())) {
+    const places = parsePlaces(lib, `${ref} ${options.loc ?? ''}`);
+    const found = places.filter((p): p is Place => 'loc' in p);
+    if (options.view && options.view !== 'text') {
+      if (found.length !== 1 || places.length !== 1) fail('INVALID', `A view shows one place at a time; got ${places.length}.`);
+      return read(lib, config, { ...options, ref: found[0].source.key, loc: found[0].loc });
+    }
+    if (found.length === 1 && places.length === 1) return { text: readUnits(found[0].source, found[0].loc) };
+    return { text: readPlaces(places, { around: options.around }) };
+  }
   if (ref.startsWith('guide:')) {
     const name = ref.slice(6).replace(/[^a-z-]/g, '');
     const file = guides ? path.join(guides, name === 'skill' ? '../SKILL.md' : `${name}.md`) : '';
@@ -471,6 +488,247 @@ export function read(lib: Library, config: Config, options: ReadOptions, guides?
   if (domain) return { text: readText(domain.file) };
   const near = search(lib, ref.replace(/-/g, ' '), { tiers: ['note', 'principle', 'topic'], limit: 5 });
   fail('NOT_FOUND', `Nothing is named "${ref}".${near.length ? ` Close: ${near.map(h => h.ref).join(', ')}.` : ''}`);
+}
+
+// ---- several places in one read ----
+//
+// Five ingest threads wrote their own line printers to read the moments a page cites, about 370 runs in two of them
+// (December 2026): one transcript line per citation, several lessons in one call, citations pasted with their brackets.
+// A read of several places does that job. A bare moment shows the line it falls in with one either side, the window
+// the checker holds a quotation to; a time range shows its lines from the one its start falls in; a page or a section
+// shows whole, as a read of one place does.
+
+/** One place to read, or a word in the list that names nothing, kept so the reply can say so where it stood. */
+type Place = { source: Source; loc: string };
+type Unplaced = { error: string };
+
+/** A locator as a citation writes it: "p.12", "p.40-41", "s.3", "12:34", "1:02:03", "12:30-15:00". */
+const LOCATOR = /^(?:(?:p|s)\.\d+(?:-\d+)?|\d{1,2}:\d{2}(?::\d{2})?(?:-\d{1,2}:\d{2}(?::\d{2})?)?)$/;
+/** The longest reply, as for one place: about 6,000 tokens, which also fits under a shell's inline output limit. */
+const MOST = 24000;
+
+function sourceNamed(lib: Library, word: string): Source | undefined {
+  return lib.sources.find(s => s.id === word) ?? lib.sources.find(s => s.key === word.toUpperCase());
+}
+
+/**
+ * Places from a list such as "ATK 2:17 5:40 WKH p.3" or "[ATK 0:20] [WKH s.3] [ATK 1:10 screen]": a source key or
+ * id sets the source for the locators after it. Brackets, commas, semicolons and the word "screen" are dropped.
+ */
+export function parsePlaces(lib: Library, list: string): (Place | Unplaced)[] {
+  const words = list
+    .replace(/[[\]]/g, ' ')
+    .split(/[\s,;]+/)
+    .filter(w => w && w.toLowerCase() !== 'screen');
+  const places: (Place | Unplaced)[] = [];
+  let source: Source | undefined;
+  for (const word of words) {
+    if (LOCATOR.test(word)) {
+      if (source) places.push({ source, loc: word });
+      else places.push({ error: `${word}: name a source before it, like "WKH ${word}"` });
+      continue;
+    }
+    const named = sourceNamed(lib, word);
+    if (named) source = named;
+    else places.push({ error: `"${word}" is neither a place (like p.12, s.3, 12:34 or 12:30-15:00) nor a source key` });
+  }
+  if (!places.length) fail('INVALID', `Name the places to read after the source, like "${source?.key ?? 'WKH'} p.12 p.40-41" or "ATK 2:17 5:40".`);
+  return places;
+}
+
+type Timed = { at: number; text: string };
+const timedCache = new Map<string, Timed[]>();
+
+/** A recording's transcript as lines, each with the second it starts. A line without a time belongs to the one before. */
+function timedLines(source: Source): Timed[] {
+  const cached = timedCache.get(source.dir);
+  if (cached && cached.length) return cached;
+  const lines: Timed[] = [];
+  source.units.forEach((unit, i) => {
+    if (unit.kind !== 'time') return;
+    for (const raw of unitText(source, i).split('\n')) {
+      const m = /^\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*(.*)$/.exec(raw);
+      if (m) lines.push({ at: parseTime(m[1])!, text: m[2] });
+      else if (lines.length && raw.trim()) lines[lines.length - 1].text += `\n${raw}`;
+    }
+  });
+  timedCache.set(source.dir, lines);
+  return lines;
+}
+
+const lineOf = (l: Timed) => `[${formatTime(l.at)}] ${l.text}`;
+
+/** The text one place stands for, cut to `room` characters; `rest` is the locator to continue from when it was cut. */
+function placeText(place: Place, around: number, room: number): { text: string; rest?: string } {
+  const { source, loc } = place;
+  const timed = /:/.test(loc) && source.units.some(u => u.kind === 'time');
+  if (!timed) {
+    // readUnits says itself where it stopped, so a long page range carries on from the right page.
+    const text = readUnits(source, loc, room);
+    return { text, rest: /\(stopped at [^\n]*; continue with loc "([^"]+)"\)/.exec(text)?.[1] };
+  }
+  const range = resolveLoc(source, loc, { pastEnd: true });
+  const first = source.units[0];
+  const last = source.units.at(-1)!;
+  if (!range) fail('NOT_FOUND', `${source.key} has no "${loc}". It runs from ${first ? unitLabel(first) : '?'} to ${unitLabel(last)}.`);
+  const lines = timedLines(source);
+  const [from, to] = loc.split('-').map(t => parseTime(t)!);
+  const at = (t: number) => Math.max(0, lines.findLastIndex(l => l.at <= t));
+  let a: number;
+  let b: number;
+  if (to === undefined) {
+    a = Math.max(0, at(from) - around);
+    b = Math.min(lines.length - 1, at(from) + around);
+  } else {
+    a = at(from);
+    b = at(to);
+  }
+  const out = [`===== ${source.key} ${loc} =====`];
+  let size = out[0].length;
+  for (let i = a; i <= b; i++) {
+    const line = lineOf(lines[i]);
+    if (i > a && size + line.length + 1 > room) return { text: out.join('\n'), rest: `${formatTime(lines[i].at)}-${formatTime(to ?? lines[b].at)}` };
+    out.push(line);
+    size += line.length + 1;
+  }
+  const ends = last.end ?? last.n;
+  if (to !== undefined && to > ends) out.push(`(${source.key} ends at ${formatTime(ends)}, before the ${formatTime(to)} asked for: this is all of it.)`);
+  return { text: out.join('\n') };
+}
+
+/** Several places in one reply, in the order asked, each under a line naming it. */
+export function readPlaces(places: (Place | Unplaced)[], options: { around?: number; most?: number } = {}): string {
+  const around = Math.max(0, Math.min(20, Math.floor(options.around ?? 1)));
+  const most = options.most ?? MOST;
+  const parts: string[] = [];
+  let size = 0;
+  for (let i = 0; i < places.length; i++) {
+    const place = places[i];
+    if ('error' in place) {
+      parts.push(`(not read: ${place.error})`);
+      continue;
+    }
+    let shown: { text: string; rest?: string };
+    try {
+      // A place late in a long reply still gets room for a page or two; past that it waits for another call.
+      shown = placeText(place, around, Math.max(Math.min(2000, most), most - size));
+    } catch (error: any) {
+      parts.push(`(not read: ${error?.message ?? error})`);
+      continue;
+    }
+    if (parts.length && size + shown.text.length > most) {
+      const left = places.slice(i).filter((p): p is Place => 'loc' in p);
+      parts.push(`(stopped before ${place.source.key} ${place.loc} to keep this reply readable. Not shown, to ask for in another call: ${left.map(p => `${p.source.key} ${p.loc}`).join(' ')})`);
+      return parts.join('\n\n');
+    }
+    parts.push(shown.text);
+    size += shown.text.length;
+    if (shown.rest) {
+      const left = places.slice(i + 1).filter((p): p is Place => 'loc' in p);
+      const cut = /:/.test(place.loc) ? `(stopped inside ${place.source.key} ${place.loc} to keep this reply readable. ` : '(';
+      parts.push(`${cut}Continue in another call with: ${place.source.key} ${shown.rest}${left.map(p => ` ${p.source.key} ${p.loc}`).join('')})`);
+      return parts.join('\n\n');
+    }
+  }
+  return parts.join('\n\n');
+}
+
+// ---- finding words in the sources ----
+//
+// Threads grepped the transcripts to find where a teacher says something, with scripts of their own. This is a
+// reading tool and nothing more: a keyword sweep was tried as a check of absence lines and found the refuting line
+// in its first ten for 3 of 27, because a teacher says a thing in words the absence line doesn't use.
+
+const FIND_MOST = 80;
+const wordsOf = (text: string) =>
+  text
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
+/** The sources a scope names: a source key or id, a family, or every source that isn't retired. */
+function sourcesIn(lib: Library, scopes: string[]): { sources: Source[]; said: string } {
+  if (!scopes.length) return { sources: lib.sources.filter(s => sourceState(s) !== 'retired'), said: 'every source' };
+  const chosen = new Set<Source>();
+  const said: string[] = [];
+  for (const scope of scopes) {
+    const one = sourceNamed(lib, scope);
+    if (one) {
+      chosen.add(one);
+      said.push(one.key);
+      continue;
+    }
+    const family = lib.sources.filter(s => familyOf(s) === scope && sourceState(s) !== 'retired');
+    if (!family.length) {
+      const families = [...new Set(lib.sources.filter(s => asText(s.fm.family)).map(s => familyOf(s)))].sort();
+      const close = families.filter(f => f.includes(scope.toLowerCase()) || scope.toLowerCase().includes(f.toLowerCase()));
+      const named = close.length ? close : families.slice(0, 30);
+      fail('NOT_FOUND', `"${scope}" is no source key, source id or family. ${close.length ? 'Close' : 'Families'}: ${named.join(', ') || 'none yet'}${named.length < families.length && !close.length ? `, and ${families.length - named.length} more` : ''}.`);
+    }
+    for (const s of family) chosen.add(s);
+    said.push(`${scope} (${family.length} ${family.length === 1 ? 'source' : 'sources'})`);
+  }
+  return { sources: [...chosen], said: said.join(', ') };
+}
+
+/** A long line cut to about 300 characters around its first matching word. */
+function excerpt(text: string, wanted: string[]): string {
+  const flat = text.replace(/\s*\n\s*/g, ' ');
+  if (flat.length <= 320) return flat;
+  const lower = flat.toLowerCase();
+  const hit = Math.max(0, Math.min(...wanted.map(w => lower.search(new RegExp(`(?<![a-z0-9])${w}`))).filter(i => i >= 0)));
+  const start = Math.max(0, hit - 120);
+  const end = Math.min(flat.length, start + 300);
+  return `${start > 0 ? '…' : ''}${flat.slice(start, end)}${end < flat.length ? '…' : ''}`;
+}
+
+/**
+ * The lines of a source, a family or the whole library that hold every one of the words, in any order, each word
+ * matching the start of a word in the line, case and punctuation ignored. Each line comes as a citation would name it.
+ */
+export function findInSources(lib: Library, query: string, scopes: string[], most = FIND_MOST): string {
+  const wanted = [...new Set(wordsOf(query))];
+  if (!wanted.length) fail('INVALID', 'Give --find the words to look for, like --find "protected low".');
+  const { sources, said } = sourcesIn(lib, scopes);
+  const holds = (text: string) => {
+    const words = wordsOf(text);
+    return wanted.every(w => words.some(x => x.startsWith(w)));
+  };
+  const hits: { key: string; line: string }[] = [];
+  const order = [...sources].sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
+  for (const source of order) {
+    if (source.units.some(u => u.kind === 'time')) {
+      for (const l of timedLines(source)) if (holds(l.text)) hits.push({ key: source.key, line: `[${source.key} ${formatTime(l.at)}] ${excerpt(l.text, wanted)}` });
+      continue;
+    }
+    source.units.forEach((unit, i) => {
+      for (const raw of unitText(source, i).split('\n')) if (raw.trim() && holds(raw)) hits.push({ key: source.key, line: `[${source.key} ${unit.loc}] ${excerpt(raw, wanted)}` });
+    });
+  }
+  const quoted = `"${wanted.join(' ')}"`;
+  if (!hits.length)
+    return `No line in ${said} holds every one of ${quoted}. A transcript mishears names and terms of art, and a teacher says a thing in words of his own: try fewer words, or other ones.`;
+  const bySource = new Map<string, number>();
+  for (const h of hits) bySource.set(h.key, (bySource.get(h.key) ?? 0) + 1);
+  const out = [`Lines in ${said} holding every one of ${quoted}: ${hits.length} in ${bySource.size} ${bySource.size === 1 ? 'source' : 'sources'}.`, ''];
+  let size = out[0].length;
+  let shown = 0;
+  for (const h of hits) {
+    if (shown >= most || size + h.line.length > MOST) break;
+    out.push(h.line);
+    size += h.line.length + 1;
+    shown++;
+  }
+  if (shown < hits.length)
+    out.push(
+      '',
+      `(Showing the first ${shown} of ${hits.length} lines, to keep this reply readable. Lines in each source: ${[...bySource].map(([k, n]) => `${k} ${n}`).join(', ')}. Name one source, or add a word, to see the rest.)`,
+    );
+  out.push('', `Read around any of these with read <key> <place> …, several places in one call.`);
+  return out.join('\n');
 }
 
 // ---- connect ----

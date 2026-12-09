@@ -14,7 +14,7 @@ You read one stretch of a source and write reading notes that a lead compiles in
 
 ## Reading
 
-Read the source's text: `kf_read` with its key and a place (`ATK 0:00-13:00`, `WKH p.40-60`). The key alone returns the source page, which is the lead's map, and you read the source fresh.
+Read the source's text: `kf_read` with its key and a place (`ATK 0:00-13:00`, `WKH p.40-60`). The key alone returns the source page, which is the lead's map, and you read the source fresh. Several places go in one call (`ATK 2:17 5:40 9:03`), each moment with the line either side. To find where the teacher says something, `cli.ts read --find "words" <key or family>` lists the lines that hold the words.
 
 ## Your notes file
 

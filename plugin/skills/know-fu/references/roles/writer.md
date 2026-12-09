@@ -14,7 +14,7 @@ In staging, link to pages the plan names even if they aren't written yet: the ch
 
 ## Writing from the source
 
-Fix in a sentence or two what each idea is, in your own words, before you open the source: text written while reading down a page follows the page. Then read each cited place, and write the file. Reading notes say what is there; the source says what it says. Copy every quoted word exactly as the source text has it, fillers and repeats included, and mark each cut with …. A transcript mishears names, numbers and terms of art, so check those against the context before quoting them. When a quotation carries a rate, a limit, a permission or an always or never, read the lines around it and carry any condition beside it into the same sentence.
+Fix in a sentence or two what each idea is, in your own words, before you open the source: text written while reading down a page follows the page. Then read the cited places, several in one `kf_read` call (`ATK 2:17 5:40 9:03`), and write the file. Reading notes say what is there; the source says what it says. Copy every quoted word exactly as the source text has it, fillers and repeats included, and mark each cut with …. A transcript mishears names, numbers and terms of art, so check those against the context before quoting them. When a quotation carries a rate, a limit, a permission or an always or never, read the lines around it and carry any condition beside it into the same sentence.
 
 A principle says why it holds, where it breaks, and how good the reasoning is (the Merit line). A "Breaks when" line the source doesn't give begins "Inferred:". A note opens with its point, keeps every number, step, exception and case that matters, and is never shortened to fit a word count.
 
