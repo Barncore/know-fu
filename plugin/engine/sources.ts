@@ -388,7 +388,7 @@ export function findSource(lib: Library, ref: string): Source {
 
 /** Source text for a locator ("p.67-70", "s.3", "12:30-15:00"), with a marker line before each unit. */
 export function readUnits(source: Source, loc: string, maxChars = 24000): string {
-  const range = resolveLoc(source, loc);
+  const range = resolveLoc(source, loc, { pastEnd: true });
   if (!range) {
     const first = source.units[0];
     const last = source.units.at(-1);
@@ -396,6 +396,11 @@ export function readUnits(source: Source, loc: string, maxChars = 24000): string
   }
   const [from, to] = range;
   const parts: string[] = [];
+  // A range asked past the last line gets what there is, and says so, so the reader doesn't ask again for more.
+  const asked = /-(\d{1,2}:\d{2}(?::\d{2})?)$/.exec(loc)?.[1];
+  const closing = source.units[to];
+  const endsAt = closing.end ?? closing.n;
+  const short = asked !== undefined && closing.kind === 'time' && to === source.units.length - 1 && parseTime(asked)! > endsAt;
   let size = 0;
   let end = from;
   // One call returns about 6,000 tokens at most, which also fits under a shell's inline output limit.
@@ -415,6 +420,7 @@ export function readUnits(source: Source, loc: string, maxChars = 24000): string
     const rest = next.kind === 'time' ? `${unitLabel(next).split('-')[0]}-${unitLabel(last).split('-')[1]}` : `${next.loc}-${last.n}`;
     parts.push(`(stopped at ${unitLabel(source.units[end])} to keep this reply readable; continue with loc "${rest}")`);
   }
+  if (short && end === to) parts.push(`(${source.key} ends at ${formatTime(endsAt)}, before the ${asked} asked for: this is all of it.)`);
   // A reader of the text is told which pictures are kept for it: nobody asks for a picture they don't know is there.
   const pictures = picturesAt(source, from, end);
   if (pictures.length) parts.push(`(Pictures kept for this stretch: ${pictures.map(p => `${p.file} at ${p.loc}`).join('; ')}. kf_read with view "image" and that loc shows them.)`);

@@ -27,7 +27,7 @@ To add a source or change the library, open an agent session in this folder and 
 
 const AGENTS = `# Working in this folder
 
-This folder is a Know Fu library, and a session opened here is the home session: the only one that ingests sources and edits the library. Invoke the Know Fu skill before any work here (\`/know-fu:know-fu\` in Claude Code, \`$know-fu\` in Codex); it carries the ingest guide and the file format.
+This folder is a Know Fu library, and a session opened here is the home session: the only one that ingests sources and edits the library. The Know Fu skill carries the ingest guide and the file format, and only the owner can invoke it. If it isn't loaded in this session, ask the owner to type \`/know-fu:know-fu\` (Claude Code) or \`$know-fu\` (Codex) before any work here.
 
 Three rules hold even before the skill loads. The Markdown files are the library, so edit them directly and run \`kf_check\` before you call anything done. Never change a source's \`original/\` folder, \`text.txt\` or \`units.json\`. \`INDEX.md\`, the list of principles on a topic page, the list of notes in a principle file and \`.knowfu/\` are generated, so leave them to the checker.
 

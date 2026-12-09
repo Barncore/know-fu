@@ -42,7 +42,15 @@ import type { Note, Doc, Library, Principle, Source, SourceState, Topic } from '
 import { SOURCE_KINDS, framesLooked, keptExhibits, keptPages, keptPictures, screenTrack, strayExhibits } from './sources.ts';
 import { countWords, exists, formatTime, isSlug, parseTime, readText, slugify, squash, today, tokens, writeText } from './util.ts';
 
-export type Issue = { level: 'error' | 'warn'; code: string; file: string; line?: number; message: string };
+/**
+ * `ahead` marks a link, or a note's principles entry, that names a page the library doesn't have. A check of the
+ * whole library counts it as an error; a check of one writer's files reports it as a note, because writers link
+ * ahead to pages a plan has named and another writer is still writing.
+ */
+export type Issue = { level: 'error' | 'warn' | 'note'; code: string; file: string; line?: number; message: string; ahead?: boolean };
+
+/** A principle's id is its file name. A link names it through slugify, which stops at this many characters. */
+export const ID_MAX = 80;
 
 export const NOTE_KINDS = ['mechanism', 'method', 'case', 'reference', 'debate', 'definition'];
 export const BASES = ['source', 'synthesis', 'owner'];
@@ -246,7 +254,7 @@ function linkIssues(lib: Library, doc: Doc, fromTopic: string | undefined, zone:
     const target = resolveLink(lib, link.to, link.anchor, fromTopic);
     const shown = `[[${link.to}${link.anchor ? '#' + link.anchor : ''}]]`;
     if (!target) {
-      add({ level: 'error', code: 'link', line: link.line, message: `${shown} points at nothing. Link a note by its file name, a topic as domain/topic, a principle as domain/topic#principle-id, a source by its id.` });
+      add({ level: 'error', code: 'link', line: link.line, ahead: true, message: `${shown} points at nothing. Link a note by its file name, a topic as domain/topic, a principle as domain/topic#principle-id, a source by its id.` });
       continue;
     }
     if (target.type === 'idea' && zone !== 'idea')
@@ -316,6 +324,13 @@ function looseQuotes(doc: Doc, add: (i: Omit<Issue, 'file'>) => void) {
 function principleIssues(lib: Library, p: Principle, keys: Map<string, string>, add: (i: Omit<Issue, 'file'>) => void) {
   frontmatterIssues(p, 'principle', add);
   if (!isSlug(p.id)) add({ level: 'error', code: 'name', message: `"${p.id}" isn't a valid name: use lower-case words joined by hyphens` });
+  // On 8 December 2026 an ingest found this at commit time, and renamed one id in 82 places across 29 files.
+  else if (p.id.length > ID_MAX)
+    add({
+      level: 'error',
+      code: 'name',
+      message: `the id runs ${p.id.length} characters. A link reads only the first ${ID_MAX} characters of an id, so a longer one never resolves as a link: [[${p.topic}#${p.id}]] points at nothing. Shorten the file name to ${ID_MAX} characters or fewer; "node <plugin>/engine/cli.ts move" renames a principle with every link to it.`,
+    });
   linkIssues(lib, p, p.topic, 'knowledge', add);
   const cited = citationIssues(lib, p, add, true);
   looseQuotes(p, add);
@@ -394,7 +409,12 @@ function ranges(indexes: number[], source: Source): string {
 
 export function checkLibrary(root: string, options: { fix?: boolean } = {}): Report {
   const fixed: string[] = options.fix ? applyFixes(root) : [];
-  const lib = loadLibrary(root);
+  const { issues, stats } = collectIssues(loadLibrary(root));
+  return { errors: issues.filter(i => i.level === 'error'), warnings: issues.filter(i => i.level === 'warn'), fixed, stats };
+}
+
+/** Every rule, over a library already in memory. Reads files (source text, frame folders) and writes nothing. */
+export function collectIssues(lib: Library): { issues: Issue[]; stats: Report['stats'] } {
   const issues: Issue[] = [];
   const adder = (file: string) => (i: Omit<Issue, 'file'>) => issues.push({ file, ...i });
 
@@ -428,7 +448,7 @@ export function checkLibrary(root: string, options: { fix?: boolean } = {}): Rep
     if (!topic.principles.length) add({ level: notes.length ? 'error' : 'warn', code: 'topic', message: 'no principles yet: each one is a file in this topic\'s principles/ folder' });
     if (topic.principles.length > LIMITS.principlesMax)
       add({ level: 'warn', code: 'topic-size', message: `${topic.principles.length} principles. Near ${LIMITS.principlesMax} a topic usually holds two or three subjects: look for groups of principles that link to each other more than to the rest, and split the topic along them. "node <plugin>/engine/cli.ts move" carries principles and notes to another topic with every link kept.` });
-    const size = tokens(topic.body);
+    const size = topicTokens(lib, topic);
     if (size > LIMITS.topicTokens) add({ level: 'warn', code: 'topic-size', message: `about ${size} tokens. The topic page is meant to be read whole; move detail into notes or split the topic.` });
     for (const p of topic.principles) principleIssues(lib, p, keys, adder(p.rel));
     if (notes.length >= 6 && topic.principles.length < 3)
@@ -456,7 +476,7 @@ export function checkLibrary(root: string, options: { fix?: boolean } = {}): Rep
       const home = lib.topics.find(t => t.path === ref);
       // The same reading a move uses to carry this entry to a new address, so the two can't come apart.
       if (!notePrinciple(lib, note, p))
-        add({ level: 'error', code: 'principle', message: `principles lists "${p}", but ${ref} has no principle with that id${home ? ` (it has: ${home.principles.map(x => x.id).join(', ') || 'none'})` : ''}` });
+        add({ level: 'error', code: 'principle', ahead: true, message: `principles lists "${p}", but ${ref} has no principle with that id${home ? ` (it has: ${home.principles.map(x => x.id).join(', ') || 'none'})` : ''}` });
     }
     if (!notePrinciples(note).length && topic) add({ level: 'warn', code: 'orphan', message: 'this note names no principle. Which principle is it a case of? If none fits, the topic may be missing one.' });
     const summary = asText(note.fm.summary);
@@ -504,7 +524,7 @@ export function checkLibrary(root: string, options: { fix?: boolean } = {}): Rep
     // measured against that, never against pages nobody has read yet.
     const covered = new Set<number>();
     for (const entry of source.map) {
-      if (entry.from < 0) add({ level: 'error', code: 'map', line: entry.line, message: `the heading "${entry.title}" needs a range the source has at its end, like [${source.units[0] ? unitLabel(source.units[0]) : 'p.1'}-…]` });
+      if (entry.from < 0) add({ level: 'error', code: 'map', line: entry.line, message: `the heading "${entry.title}" needs a range the source has at its end, like [${source.units[0] ? unitLabel(source.units[0]).split('-')[0] : 'p.1'}-…]` });
       else for (let i = entry.from; i <= entry.to; i++) covered.add(i);
 
     }
@@ -615,14 +635,16 @@ export function checkLibrary(root: string, options: { fix?: boolean } = {}): Rep
 
   const topicStats = lib.topics.map(t => {
     const notes = lib.notes.filter(a => a.topic === t.path && !isRetired(a));
-    return { path: t.path, principles: t.principles.length, notes: notes.length, words: notes.reduce((s, a) => s + a.words, 0), tokens: tokens(t.body) };
+    return { path: t.path, principles: t.principles.length, notes: notes.length, words: notes.reduce((s, a) => s + a.words, 0), tokens: topicTokens(lib, t) };
   });
-  return {
-    errors: issues.filter(i => i.level === 'error'),
-    warnings: issues.filter(i => i.level === 'warn'),
-    fixed,
-    stats: { topics: topicStats, sources: sourceStats, notes: lib.notes.filter(a => !isRetired(a)).length, ideas: lib.ideas.length, inbox: lib.inbox.length },
-  };
+  return { issues, stats: { topics: topicStats, sources: sourceStats, notes: lib.notes.filter(a => !isRetired(a)).length, ideas: lib.ideas.length, inbox: lib.inbox.length } };
+}
+
+/** The rules a file outside the library's pages can be held to: its citations resolve, and its quotations are there. */
+export function looseIssues(lib: Library, doc: Doc): Issue[] {
+  const issues: Issue[] = [];
+  citationIssues(lib, doc, i => issues.push({ file: doc.rel, ...i }));
+  return issues;
 }
 
 // ---- the derived parts ----
@@ -685,6 +707,21 @@ export function setSection(text: string, title: string, content: string[] | null
   return lines.join('\n').replace(/\s+$/, '') + '\n';
 }
 
+/** A topic page as it reads once its generated parts are rebuilt. */
+function topicPage(lib: Library, topic: Topic, text: string): string {
+  const keys = sourceKeys(lib, topic);
+  return setSection(setSection(text, 'Principles', principleList(lib, topic), 'Frame', GENERATED_LIST), 'Source keys', keys.length ? keys : null);
+}
+
+/**
+ * A topic page's size as a reader will meet it: with its generated list of principles and its source keys, which a
+ * read-only check doesn't write and a draft hasn't got yet. The staged ai-agents/skills page was about 3,100 tokens
+ * as written and 5,093 once moved in and its list generated (8 December 2026).
+ */
+function topicTokens(lib: Library, topic: Topic): number {
+  return tokens(topic.legacy ? topic.body : topicPage(lib, topic, topic.body));
+}
+
 function writeIfChanged(file: string, text: string): boolean {
   if (exists(file) && readText(file) === text) return false;
   writeText(file, text);
@@ -743,9 +780,7 @@ export function applyFixes(root: string): string[] {
   for (const topic of lib.topics) {
     // A topic page from before 0.12 holds its principles as written text. Nothing here may overwrite that.
     if (topic.legacy) continue;
-    const keys = sourceKeys(lib, topic);
-    const page = setSection(setSection(readText(topic.file), 'Principles', principleList(lib, topic), 'Frame', GENERATED_LIST), 'Source keys', keys.length ? keys : null);
-    if (writeIfChanged(topic.file, page)) fixed.push(`${topic.rel}: the list of principles rebuilt`);
+    if (writeIfChanged(topic.file, topicPage(lib, topic, readText(topic.file)))) fixed.push(`${topic.rel}: the list of principles rebuilt`);
     for (const p of topic.principles) {
       const notes = notesUnder(lib, p).sort((a, b) => a.slug.localeCompare(b.slug));
       if (writeIfChanged(p.file, setSection(nameEvidence(readText(p.file), lib), 'Notes', notes.length ? notes.map(noteLine) : null))) fixed.push(`${p.rel}: its generated parts rebuilt`);
@@ -835,12 +870,24 @@ export function sourceCounts(sources: { key: string; state: SourceState }[], nam
     .join(', ');
 }
 
+/**
+ * The line a check with warnings turned off ends with: how many it didn't list, by kind. One course ingest checked with
+ * --errors-only from its first hour and met 62 over-long summaries at the end, all at once.
+ */
+export function hiddenWarnings(warnings: Issue[]): string {
+  const kinds = new Map<string, number>();
+  for (const w of warnings) kinds.set(w.code, (kinds.get(w.code) ?? 0) + 1);
+  const byKind = [...kinds].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([code, n]) => `${n} ${code}`);
+  return `${count(warnings.length, 'warning')} not listed (${byKind.join(', ')}). Check with warnings on (without --errors-only) to read them.`;
+}
+
 export function formatReport(report: Report, options: { warnings?: boolean; sources?: boolean } = {}): string {
   const out: string[] = [];
   const show = (issue: Issue) => `- ${issue.file}${issue.line ? ':' + issue.line : ''} [${issue.code}] ${issue.message}`;
   out.push(report.errors.length ? `${report.errors.length} ${report.errors.length === 1 ? 'error' : 'errors'} to fix:` : 'No errors.');
   out.push(...report.errors.map(show));
   if (options.warnings !== false && report.warnings.length) out.push('', `${report.warnings.length} ${report.warnings.length === 1 ? 'warning' : 'warnings'} (judgment calls; fix or leave with a reason):`, ...report.warnings.map(show));
+  else if (report.warnings.length) out.push('', hiddenWarnings(report.warnings));
   if (report.fixed.length) out.push('', 'Brought in step:', ...report.fixed.map(f => `- ${f}`));
   out.push('', 'Library:');
   for (const t of report.stats.topics) out.push(`- ${t.path}: ${t.principles} principles, ${t.notes} notes (${t.words} words), topic page about ${t.tokens} tokens`);

@@ -10,7 +10,7 @@ import { search } from '../plugin/engine/search.ts';
 import { runTool } from '../plugin/engine/tools.ts';
 import { migrateLibrary } from '../plugin/engine/migrate.ts';
 import { fileSha } from '../plugin/engine/util.ts';
-import { NOTES, PRINCIPLES, TOPIC, builtLibrary, compileSource, freshLibrary, write } from './helpers.ts';
+import { ENGINE, NOTES, PRINCIPLES, TOPIC, builtLibrary, compileSource, freshLibrary, write } from './helpers.ts';
 
 const codes = (issues: { code: string }[]) => issues.map(i => i.code);
 
@@ -844,11 +844,250 @@ test('a commit can take only the pages a session names, whatever another session
     const after = logged();
     assert.match((await runTool('kf_check', { commit: 'fix: nothing at all', only: ['knowledge/ceramics/no-such-page.md'] })).text, /not committed: /);
     assert.equal(logged(), after);
-    // only names paths inside the library, and means nothing without a commit.
+    // A commit's only names paths inside the library. Without a commit, only names files to check and changes nothing.
     await assert.rejects(runTool('kf_check', { commit: 'x', only: ['../elsewhere'] }), /isn't a path inside the library/);
-    await assert.rejects(runTool('kf_check', { only: [mine] }), /only goes with commit/);
+    assert.match((await runTool('kf_check', { only: [mine] })).text, /^Read-only check of 1 file/);
   } finally {
     restore();
+    fx.cleanup();
+  }
+});
+
+/** Every file under a folder with its size, time and hash, so a test can show that nothing was written. */
+function snapshot(root: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const walk = (dir: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, e.name);
+      if (e.name === '.git') continue;
+      if (e.isDirectory()) walk(full);
+      else out[path.relative(root, full)] = `${fs.statSync(full).size} ${fs.statSync(full).mtimeMs} ${fileSha(full)}`;
+    }
+  };
+  walk(root);
+  return out;
+}
+
+test('a check of named files changes nothing, runs from any session, and lists only their problems', async () => {
+  const fx = await builtLibrary();
+  try {
+    const topic = 'knowledge/ceramics/wood-firing';
+    const mine = `${topic}/notes/hold-at-cone-9.md`;
+    const theirs = `${topic}/notes/a-note-in-progress.md`;
+    // This session misquotes the handbook. Another session's note links to a page it hasn't written yet.
+    fs.writeFileSync(path.join(fx.root, mine), NOTES['hold-at-cone-9'].replace('starts to bend." [WKH s.2]', 'starts to sag." [WKH s.2]'));
+    write(fx.root, theirs, NOTES['body-reduction-window'].replace('Body reduction only works before the body seals', 'A second look at the reduction window') + '\nSee [[a-page-not-written-yet]].\n');
+    // That session holds the write lock, and the topic page's list of principles is out of step, as a check would rebuild it.
+    const lock = write(fx.root, '.knowfu/write.lock', 'another session, started just now');
+    const before = snapshot(fx.root);
+    const text = (await runTool('kf_check', { only: [mine] })).text;
+    assert.deepEqual(snapshot(fx.root), before, 'nothing in the library was written');
+    assert.match(text, /^Read-only check of 1 file: nothing rewritten, indexed or committed\./);
+    // The file's problems in full, with its word count; the rest of the library in one line, never listed.
+    assert.match(text, new RegExp(`^${mine}: [\\d,]+ words, \\d+ citations, \\d+ quoting\\. 1 error\\.$`, 'm'));
+    assert.match(text, /^- line \d+ \[quote\] the words quoted before \[WKH s\.2\] aren't in that part of the source/m);
+    assert.match(text, /^Elsewhere in the library: 1 error and (no warnings|[\d,]+ warnings?), not listed here/m);
+    assert.doesNotMatch(text, /a-page-not-written-yet|Library:/);
+    // The command line takes a full path or one from the library's top, from a session opened anywhere.
+    process.env.KB_PROJECT = path.join(fx.dir, 'some-project');
+    const cli = (...args: string[]) => spawnSync(process.execPath, [path.join(ENGINE, 'cli.ts'), 'check', ...args], { encoding: 'utf8' });
+    const both = cli('--files', `${path.join(fx.root, mine)}; ${theirs}`);
+    assert.equal(both.status, 0, both.stderr);
+    assert.match(both.stdout, /^Read-only check of 2 files/);
+    // A link to a page not written yet is a note here, because writers link ahead to pages a plan names.
+    assert.match(both.stdout, /a-note-in-progress\.md: [^\n]* 1 note\.\nNotes:\n- line \d+ \[link\] \[\[a-page-not-written-yet\]\] points at nothing\.[^\n]*If a plan names that page and it isn't written yet, leave it/);
+    assert.match(both.stdout, /^Elsewhere in the library: no errors/m);
+    assert.deepEqual(snapshot(fx.root), before, 'the command line wrote nothing either');
+    // A whole check from the home session still waits on the lock, and still counts that link as an error.
+    process.env.KB_PROJECT = fx.root;
+    await assert.rejects(runTool('kf_check', {}), /BUSY|Another session is changing the library/);
+    fs.rmSync(lock);
+    assert.ok(checkLibrary(fx.root).errors.some(e => e.file === theirs && e.code === 'link'));
+    // --files reads, so it won't take a commit.
+    const refused = cli('--files', mine, '--commit', 'fix: the hold');
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /check --files only reads/);
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('reader notes and drafts outside the library are checked against the sources they cite', async () => {
+  const fx = await builtLibrary();
+  try {
+    const work = path.join(fx.dir, 'work');
+    // A reader's notes have no frontmatter: their citations and quotations are what can be checked.
+    const notes = write(
+      work,
+      'notes/R01.md',
+      [
+        '# R01 notes',
+        '',
+        'The handbook: "Hold the kiln for forty minutes once cone 9 starts to bend." [WKH s.2]',
+        'Misquoted: "Hold the kiln for an hour once cone 9 starts to bend." [WKH s.2]',
+        'Out of range: [WKH s.9]. An unknown key: [XYZ p.3].',
+        'The talk, cited at the wrong sentence: "a forty minute hold flattens the ash runs" [ATK 2:30]',
+        'A link is no concern of notes: [[a-note-the-plan-names]].',
+      ].join('\n'),
+    );
+    const read = (await runTool('kf_check', { only: [notes] })).text;
+    assert.match(read, /R01\.md: \d+ words, 5 citations, 3 quoting\. 4 errors\.\nChecked for citations and quotations only: it has no frontmatter/);
+    assert.match(read, /\[quote\] the words quoted before \[WKH s\.2\] aren't in that part of the source/);
+    assert.match(read, /\[citation\] \[WKH s\.9\] names nothing in venn-the-wood-kiln-handbook/);
+    assert.match(read, /\[citation\] \[XYZ p\.3\] cites a source key that isn't in the library/);
+    assert.match(read, /\[quote\] the words quoted before \[ATK 2:30\] are said at 0:01/);
+
+    // A writer's drafts, in a staging folder laid out as <topic>/principles and <topic>/notes, get the page rules
+    // and resolve against each other and the library.
+    const staged = path.join(work, 'staging', 'wood-firing');
+    const principle = write(
+      staged,
+      'principles/cooling-sets-the-surface.md',
+      `---
+type: principle
+title: Cooling sets the surface
+summary: How fast the kiln comes down through 1000 to 800 degrees decides matte or gloss.
+support: bare assertion
+updated: 2026-12-10
+---
+# Cooling sets the surface
+
+How fast the kiln comes down through 1000 to 800 degrees decides whether a glaze comes out matte or glossy.
+
+- **Why:** crystals need time at temperature to grow.
+- **Breaks when:** the glaze has nothing in it that crystallises.
+
+## Evidence
+
+### WKH: states it
+
+The handbook gives both schedules, slow for matte and crash cooling for gloss [WKH s.4]. The method is [[crash-cooling-for-gloss]], the kiln log is [[a-note-the-plan-names]], and the hold is [[wood-firing#heat-work-matures-ware]].
+`,
+    );
+    const note = write(
+      staged,
+      'notes/crash-cooling-for-gloss.md',
+      `---
+type: note
+kind: method
+title: Crash cool through the crystal range for gloss
+summary: For a glossy glaze, take the kiln down fast between 1000 and 800 degrees, so crystals have no time to grow.
+principles: [cooling-sets-the-surface]
+sources: [WKH]
+basis: source
+updated: 2026-12-10
+---
+The handbook's rule for a glossy glaze is short: "Crash cool through the same range for glossy glazes." [WKH s.4] The range is the one where a matte glaze is held, between 1000 and 800 degrees, because that is where crystals grow. Opening the damper is how a wood kiln cools fast, but the same page warns never to open it below 600 degrees until the kiln is under 200, or the ware will dunt [WKH s.4]. So the crash is a window: fast through the crystal range, then slow again before the ware can crack.
+`,
+    );
+    const drafts = (await runTool('kf_check', { only: [principle, note] })).text;
+    assert.match(drafts, /cooling-sets-the-surface\.md: [^\n]* 1 error, 1 note\.\nChecked as the draft of knowledge\/ceramics\/wood-firing\/principles\/cooling-sets-the-surface\.md, with the page rules\./);
+    assert.match(drafts, /\[principle\] no "- \*\*Merit:\*\*" line/);
+    assert.match(drafts, /Notes:\n- line \d+ \[link\] \[\[a-note-the-plan-names\]\] points at nothing/);
+    assert.match(drafts, /crash-cooling-for-gloss\.md: [^\n]* No problems\./);
+    assert.match(drafts, /^Elsewhere in the library: no errors/m);
+
+    // A draft of a page the library holds stands in for it, so its problems are the draft's alone. Its pictures are
+    // found from where the page will live, as they will be once it is moved in.
+    const picture = '![the cone pack at the spy hole](../../../../sources/venn-the-wood-kiln-handbook/exhibits/p0002.png)';
+    write(staged, 'notes/hold-at-cone-9.md', NOTES['hold-at-cone-9'].replace('starts to bend." [WKH s.2]', 'starts to sag." [WKH s.2]') + `\n${picture}\n`);
+    const redraft = (await runTool('kf_check', { only: [path.join(staged, 'notes/hold-at-cone-9.md')] })).text;
+    assert.match(redraft, /hold-at-cone-9\.md: [^\n]* 2 errors\.\nChecked as the draft of knowledge\/ceramics\/wood-firing\/notes\/hold-at-cone-9\.md/);
+    assert.match(redraft, /\[image\] !\[…\]\([^)]*\) points at nothing: there is no sources\/venn-the-wood-kiln-handbook\/exhibits\/p0002\.png/);
+    assert.match(redraft, /^Elsewhere in the library: no errors/m);
+
+    // A new topic staged as <topic>/ alone is placed in the domain its drafts link it under.
+    const glazes = path.join(work, 'staging', 'glazes');
+    write(glazes, 'TOPIC.md', TOPIC.replace(/Wood firing/g, 'Glazes').replace(/## Principles[\s\S]*?## Tensions/, '## Principles\n\n## Tensions').replace('[[hold-or-stop-at-cone-9]]', '[[ceramics/glazes#ash-glazes-run]]'));
+    write(glazes, 'principles/ash-glazes-run.md', PRINCIPLES['atmosphere-decides-colour'].replace(/Atmosphere decides colour/g, 'Ash glazes run'));
+    const placed = (await runTool('kf_check', { only: [path.join(glazes, 'TOPIC.md')] })).text;
+    assert.match(placed, /Checked as the draft of knowledge\/ceramics\/glazes\/TOPIC\.md/);
+    assert.match(placed, /TOPIC\.md: [^\n]* No problems\./);
+    assert.doesNotMatch(placed, /is read as the topic/);
+
+    // A whole folder can be named, and nothing outside the library is written either.
+    const before = snapshot(work);
+    assert.match((await runTool('kf_check', { only: [path.join(work, 'staging')] })).text, /^Read-only check of 5 files/);
+    assert.deepEqual(snapshot(work), before);
+    // A path that isn't there is said so.
+    assert.match((await runTool('kf_check', { only: ['notes/R99.md'] })).text, /notes\/R99\.md: no such file/);
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('a principle id over 80 characters is an error that says why: a longer id never resolves as a link', async () => {
+  const fx = await builtLibrary();
+  try {
+    const topic = path.join(fx.root, 'knowledge/ceramics/wood-firing');
+    const long = 'w'.repeat(81);
+    const fits = 'v'.repeat(80);
+    for (const id of [long, fits]) write(topic, `principles/${id}.md`, PRINCIPLES['atmosphere-decides-colour'].replace(/Atmosphere decides colour/g, `Principle ${id.length}`));
+    write(topic, 'notes/links-to-both.md', NOTES['body-reduction-window'].replace('Body reduction only works before the body seals', 'Two links') + `\nSee [[ceramics/wood-firing#${long}]] and [[ceramics/wood-firing#${fits}]].\n`);
+    const errors = checkLibrary(fx.root).errors;
+    const named = errors.filter(e => e.code === 'name');
+    assert.equal(named.length, 1);
+    assert.equal(named[0].file, `knowledge/ceramics/wood-firing/principles/${long}.md`);
+    assert.match(named[0].message, /the id runs 81 characters\. A link reads only the first 80 characters of an id, so a longer one never resolves as a link/);
+    // And it is so: the link to the long id points at nothing, and the one to an id of 80 resolves.
+    const links = errors.filter(e => e.code === 'link').map(e => e.message);
+    assert.equal(links.length, 1);
+    assert.match(links[0], new RegExp(`#${long}\\]\\] points at nothing`));
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('a time range may start before the first line spoken, and a reading past the end gets what there is', async () => {
+  const fx = await builtLibrary();
+  try {
+    const talk = loadLibrary(fx.root).sources.find(s => s.key === 'ATK')!;
+    // The talk's first line is at 0:01, as a recording's usually is: "0:00-" is how a person writes "from the start".
+    assert.deepEqual(resolveLoc(talk, '0:00-1:00'), resolveLoc(talk, '0:01-1:00'));
+    assert.equal(resolveLoc(talk, '0:00'), null, 'a single moment before anything is said still names nothing');
+    const page = path.join(talk.dir, 'source.md');
+    fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace('[0:01-4:00]', '[0:00-4:00]'));
+    assert.deepEqual(checkLibrary(fx.root).errors, []);
+    assert.match((await runTool('kf_read', { ref: 'ATK', loc: '0:00-0:30' })).text, /Tonight I want to argue/);
+    // Asked past the end, a reader gets what there is and where the recording ends.
+    const tail = (await runTool('kf_read', { ref: 'ATK', loc: '2:30-9:00' })).text;
+    assert.match(tail, /Place the glazes that need more heat/);
+    assert.match(tail, /\(ATK ends at 4:00, before the 9:00 asked for: this is all of it\.\)/);
+    assert.doesNotMatch((await runTool('kf_read', { ref: 'ATK', loc: '2:30-4:00' })).text, /ends at/);
+    await assert.rejects(runTool('kf_read', { ref: 'ATK', loc: '5:00-9:00' }), /ATK has no "5:00-9:00"\. It runs from 0:01/);
+    // A citation keeps a strict end: one past the last line is more often a typo than a wish.
+    const note = path.join(fx.root, 'knowledge/ceramics/wood-firing/notes/hold-or-stop-at-cone-9.md');
+    fs.appendFileSync(note, '\nThe talk ends on placement [ATK 2:30-9:00].\n');
+    assert.match(checkLibrary(fx.root).errors.find(e => e.code === 'citation')!.message, /\[ATK 2:30-9:00\] names nothing/);
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('a check with warnings off ends with how many it hid, by kind', async () => {
+  const fx = await builtLibrary();
+  try {
+    // A thin note and a summary past 60 words: warnings of two kinds, whatever else the fixture carries.
+    const thin = NOTES['body-reduction-window'].split('---\n');
+    write(fx.root, 'knowledge/ceramics/wood-firing/notes/a-thin-note.md', `---\n${thin[1].replace('Body reduction only works before the body seals', 'A thin note')}---\nToo short to stand alone [WKH s.3].\n`);
+    const file = path.join(fx.root, 'knowledge/ceramics/wood-firing/principles/heat-work-matures-ware.md');
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/^summary: .*$/m, `summary: ${'Ware matures by heat work, '.repeat(13).trim()}`));
+    const { warnings } = checkLibrary(fx.root);
+    const kinds = new Map<string, number>();
+    for (const w of warnings) kinds.set(w.code, (kinds.get(w.code) ?? 0) + 1);
+    assert.ok(kinds.get('size') && kinds.get('summary'));
+    // From another session, so the check is the plain one (the home session's adds a line on open questions).
+    process.env.KB_PROJECT = path.join(fx.dir, 'some-project');
+    for (const text of [(await runTool('kf_check', { warnings: false })).text, spawnSync(process.execPath, [path.join(ENGINE, 'cli.ts'), 'check', '--errors-only'], { encoding: 'utf8' }).stdout]) {
+      assert.doesNotMatch(text, /judgment calls/);
+      const line = text.split('\n').find(l => l.includes('not listed'))!;
+      assert.match(line, new RegExp(`^${warnings.length} warnings not listed \\(.*\\)\\. Check with warnings on \\(without --errors-only\\) to read them\\.$`));
+      for (const [code, n] of kinds) assert.match(line, new RegExp(`[(, ]${n} ${code}[,)]`));
+    }
+    // A check of named files says it per file.
+    const one = (await runTool('kf_check', { only: ['knowledge/ceramics/wood-firing/notes/a-thin-note.md'], warnings: false })).text;
+    assert.match(one, /^1 warning not listed \(1 size\)\./m);
+  } finally {
     fx.cleanup();
   }
 });

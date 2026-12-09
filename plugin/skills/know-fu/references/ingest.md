@@ -1,6 +1,6 @@
 # Ingesting a source
 
-Contents: what an ingest produces · what the library is for · what is worth keeping · extract and attach · weighing the logic · principles · notes · the stages · the second source and after · open questions against new evidence · a long source over several sessions · reading a long source with readers · figures, tables and video · checking with a fresh reader · the report.
+Contents: what an ingest produces · what the library is for · what is worth keeping · extract and attach · weighing the logic · principles · notes · the stages · the second source and after · open questions against new evidence · a long source over several sessions · reading a long source with readers · a collection of sources with many writers · figures, tables and video · checking with a fresh reader · the report.
 
 ## What an ingest produces
 
@@ -113,7 +113,7 @@ Two more lines are there when they earn their place and are left out when they d
 
 Evidence against a principle is kept with the same care as evidence for it: an entry under `## Evidence` headed `disputes it` or `qualifies it`, saying what that source shows and where. A later reader can weigh both sides only if the opposing case is written as fully as the supporting one.
 
-Keep three voices apart everywhere: what a source says, what its screen or its data shows, and what you conclude. An evidence entry is headed with how the source stands: it `states` the principle, it `implies` it (you are reading it out of what the source does), it `qualifies` it, or it `disputes` it. "Breaks when" is where a compiler is most tempted to write its own view in the author's voice, because authors rarely say where their own idea fails. When the source gives the limit, cite the place. When it doesn't, begin the line with "Inferred:". A line saying a source leaves something out is your finding too, and it holds only as far as you looked, so name what you checked: write "Venn's handbook states no limit", and "Venn states no limit" only after searching every source of that `family`. What one lesson leaves out, another often supplies. And name people by name: write "Venn says", not "WKH says". A key belongs inside a citation bracket and nowhere else, because the owner reads these pages and can't be expected to know thirty keys.
+Keep three voices apart everywhere: what a source says, what its screen or its data shows, and what you conclude. An evidence entry is headed with how the source stands: it `states` the principle, it `implies` it (you are reading it out of what the source does), it `qualifies` it, or it `disputes` it. "Breaks when" is where a compiler is most tempted to write its own view in the author's voice, because authors rarely say where their own idea fails. When the source gives the limit, cite the place. When it doesn't, begin the line with "Inferred:". A line saying a source leaves something out is your finding too, and it holds only as far as you looked, so write it for the source in view, with a citation of the stretch you searched: "Venn's handbook states no limit [VNH p.1-240]". A line that speaks for the teacher, "Venn states no limit", is written only in a closing pass, after every source of that `family` has been looked at. What one lesson leaves out, another often supplies: in four ingests, checkers found 282 of 949 such lines wrong or partly wrong. And name people by name: write "Venn says", not "WKH says". A key belongs inside a citation bracket and nowhere else, because the owner reads these pages and can't be expected to know thirty keys.
 
 ## Principles
 
@@ -135,7 +135,7 @@ A note opens with its point, then the reasoning, then the specifics, then where 
 
 Where a figure or a frame explains something words can't, show it in the note or principle (format guide, "Pictures"). Show it beside the words, never in their place: recall carries text only.
 
-A `method` note marks its decision points, because a procedure is easy to copy and hard to run. At each place where the practitioner has to choose, say what prompts the choice, what the options are, what decides between them, and how to tell it worked. Sources skip these all the time ("then pick your level"). When the source doesn't say how to choose, write that it doesn't. A gap named is worth more than a step that reads as complete. A number the author gives about one example is that example's value, not the threshold: write it as a threshold only where the source states it as one, and otherwise as one example, with "no rule stated" beside it. A reader building from the note will take any number it finds at a decision point as the setting to use.
+A `method` note marks its decision points, because a procedure is easy to copy and hard to run. At each place where the practitioner has to choose, say what prompts the choice, what the options are, what decides between them, and how to tell it worked. Sources skip these all the time ("then pick your level"). When the source in view doesn't say how to choose, write that for that source, citing the stretch you searched ("Venn's handbook gives no rule for the level [VNH p.80-96]"), as "Weighing the logic" says. A gap named is worth more than a step that reads as complete. A number the author gives about one example is that example's value, not the threshold: write it as a threshold only where the source states it as one, and otherwise as one example, saying the source in view states no rule. A reader building from the note will take any number it finds at a decision point as the setting to use.
 
 Before writing a note, look for the one it belongs in. Write the `summary` so a reader can decide from it alone whether to open the note: the claim, with its key number if it has one. Add `keywords` for words a question might use that the text doesn't.
 
@@ -186,24 +186,30 @@ A book doesn't have to go in at once. Ingest a span of chapters, commit, and com
 - The map covers what has been read, and grows by one heading per stretch. `kf_check` lists the pages no map entry covers yet.
 - `status` stays `registered` until the map covers the whole source. Only then write "About" (it is a judgment of the whole source) and set `status: compiled`.
 - Each span runs every stage from Plan to Check and commit, so the library is consistent after each one.
-- In the last span, or with the last lesson of a course registered a lesson at a time, run Connect and "The second source and after" a second time before the commit, for everything the source or course wrote or added to. Each span's pass looked out from that span's pages alone, so only now can you see what the whole says that no span did, and which older principles it bears on that no span landed on. Weigh the open questions then too, once for the whole ingest, with `--since` the commit from before its first span; earlier spans leave them.
+- In the last span, or with the last lesson of a course registered a lesson at a time, run Connect and "The second source and after" a second time before the commit, for everything the source or course wrote or added to. Each span's pass looked out from that span's pages alone, so only now can you see what the whole says that no span did, and which older principles it bears on that no span landed on. Weigh the open questions then too, once for the whole ingest, with `--since` the commit from before its first span; earlier spans leave them. This is the closing pass for the family's gap lines: where another of its sources supplies the thing, correct the line; where none of them does, it may now say the teacher gives none, with the sources searched.
 - "What it changed" gets a short paragraph per span.
 - Say at the top of the topic page that it rests on part of a source, and remove the line when it no longer does. Principles that the unread chapters may overturn are worth an entry under Open questions.
+- Run one ingest, or one closing pass, per session. A session that carries a finished job's context into the next re-reads all of it on every turn: one ran a second ingest at a mean of 753,000 tokens of context, about five times what a fresh session would have read. A fresh session knows the library through `kf_brief` and the topic pages, and what the last job learned belongs in a file it reads.
 
 ## Reading a long source with readers
 
-`kf_read` returns about ten pages of a book per call and says where to continue. A source that fits comfortably in your context, you read yourself. Beyond roughly 60,000 words, split the reading across reader subagents, one per span of chapters, running at the same time. Readers write reading notes and nothing else. You stay the one mind that has seen the whole source, because principles only show up across chapters, and you write the plan, the principles and the topic page yourself.
+`kf_read` returns about ten pages of a book per call and says where to continue. A source that fits comfortably in your context, you read yourself. Beyond roughly 60,000 words, split the reading across reader subagents, running at the same time. Readers write reading notes and nothing else. You stay the one mind that has seen the whole source, because principles only show up across chapters, and you write the plan, the principles and the topic page yourself.
 
-Give each reader its span, the path of `text.txt`, this guide's sections on what is worth keeping and weighing the logic, and a file under `sources/<id>/` to write to. Tell it to copy any words it quotes exactly as the text has them, a speaker's fillers and repeats included, and to mark every cut with …, because you will reuse its quotations and the checker refuses any word that differs from the source. Ask for one block per chapter:
+Each role's standing rules are written once, in `references/roles/` (`reader.md`, `writer.md`, `fresh-reader.md`). On Claude Code they are the agents `kf-reader`, `kf-writer` and `kf-checker`: dispatch those rather than a general-purpose agent, because an agent's own instructions survive its compaction and it starts at about a quarter of the context. Elsewhere, give the agent the role file's path to read first.
 
-- **Argues:** what this stretch claims, in two or three sentences, in the author's terms.
-- **Worth keeping:** short lines with pages. Specifics, surprising claims, methods, failure modes, cases, figures that carry content.
-- **Principle candidates:** ideas this stretch treats as governing others, and warnings the author repeats, each with how the author supports it (data, cases, argument, or assertion).
-- **Links:** what it builds on from earlier in the source, and what it sets up.
+The dispatch carries what the role can't know: the span, the paths to read and write, what matters most in this source and why, and the gaps the library already records for this teacher. Write it to a file and give the agent the path, since a compaction summarises a dispatch away. Reading notes are working files, deleted before the commit. Two writers never share a file.
 
-Reading notes are working files. They get you from the source to the plan and are deleted before the commit. Writers for stage 4 work the same way: each gets a set of notes from the plan that no other writer has, the plan, `format.md`, and the pages to re-read, and writes the files directly. Two writers never share a file.
+**Cost and job size.** Every turn re-reads the agent's whole context, so the second half of a long job costs far more than the first. Measured in December 2026: a reader 350,000 to 470,000 tokens, a writer about 4.9M and a fresh check with its fixes about 6.3M (counting a cached re-read as a tenth of fresh input), a check of gap lines about 450,000 a topic. Leads' first estimates of the agent count ran at about half the real number, so double yours before you quote the owner. Size each job to finish well before the agent would compact: to start with, one lesson with a screen, or about 25,000 words of papers, per reader. Quote the owner the count and cost before starting more than five agents, run them in waves of up to five so a usage limit doesn't stop them all, and quote again after the first wave.
 
-Subagents cost tokens: a reader or writer on a span of a book runs to a few hundred thousand. Tell the owner the count and the rough cost before starting more than five, and run large sets in waves of up to five so a usage limit doesn't stop them all at once.
+## A collection of sources with many writers
+
+Every ingest with several writers so far invented the same path:
+
+- **The plan fixes the names first:** every new principle id (80 characters at most) and note name, so writers can link to pages not yet written. It gives each existing or shared principle to one writer, whose dispatch lists every source that lands on it.
+- **A pilot wave** of two or three writers, whose hand-backs and check findings go into every later dispatch.
+- **A staging folder** outside the library laid out as `<domain>/<topic>/`, like `knowledge/`, where writers write and `kf_check` `only` checks their drafts as the pages they will become. A writer revising an existing page copies it into staging first. A writer stopped by a limit then can't leave a half-written page that blocks every commit.
+- **One commit per topic:** copy the topic's staged files into the library, check and commit them by path, then run the fresh check of that topic.
+- **One integration pass at the end:** the last-span pass in "A long source over several sessions", which is also the closing pass for lines about what a teacher leaves out.
 
 ## Figures, tables and video
 
@@ -223,11 +229,13 @@ If a source's own numbers don't add up, keep what it says, cite it, and state th
 
 ## Checking with a fresh reader
 
-You wrote these files with the source in your head, so you can't tell what they say to someone without it. Before committing a substantial ingest, hand a fresh subagent two jobs, in this order, without your plan or your reasoning.
+You wrote these files with the source in your head, so you can't tell what they say to someone without it. Before committing a substantial ingest, hand a fresh subagent (`kf-checker`, or a subagent given `references/roles/fresh-reader.md`) two jobs, in this order, without your plan or your reasoning. Its dispatch file names the pages, the sources and the other sources of their `family` it may search, the cases, and where its report goes. In an ingest that commits topic by topic, commit each topic, check it straight after, and apply the findings in a second commit, rather than checking once at the end: a check left for the end is the one dropped when a usage limit comes.
 
 **First, use the principles.** Give it only the compiled layer: the topic page, the principle files and the notes. Give it two or three cases to decide. Take them from the source where you can, choosing ones you did not write up as examples, and hide what the source did. Add one case that sits just outside a principle's limit, where applying the principle looks right and is wrong. Ask it to decide each case from the library alone, saying which principle it used and why. Then compare with the source. Where it couldn't decide, a principle is missing something a practitioner needs. Where it applied a principle outside its limit, the "Breaks when" line is too loose. Fix the files, not the reader.
 
-**Then, compare with the source.** Now give it the source text and ask for two lists only: specifics in the source that would change what a practitioner does and that nothing in the compiled layer carries, and statements in the compiled layer that the cited places don't support, counting a quotation that is word for word but means something else once the lines around it are read. For a long source, give it the chapters that carry the most. Fix what it finds.
+**Then, compare with the source.** Now give it the source text and ask for three kinds of finding, in this order: specifics in the source that would change what a practitioner does and that nothing in the compiled layer carries; lines saying a source or teacher leaves something out, searched against the family; and statements the cited places don't support, counting a quotation that is word for word but means something else once the lines around it are read. The first two were the largest kinds in past checks. For a long source, give it the chapters that carry the most.
+
+Apply every finding, or list it as not applied with the reason. Before a finding changes a principle's statement, a Merit line or a number at a decision point, open the cited place yourself: checkers are rarely wrong (about 2% of findings in past runs), so a look at the findings that matter is enough. And say what the check covered in numbers, "compared 6 of 18 papers", never "a fresh reader checked the topic".
 
 The checker verifies quoted words and locators. Only a reader can tell whether a paraphrase is faithful, and only a reader made to use a principle can tell whether it is usable.
 
@@ -241,5 +249,5 @@ Tell the owner, briefly:
 - which pictures you showed, or why none when the source had figures or kept frames
 - what the source leaves open, and what to read next to close it
 - which open questions this ingest narrowed, and which it closed, each closed one with the page that answers it
-- what the fresh reader found and what you changed because of it
+- what the fresh reader covered, in numbers, what it found, and what you changed because of it, with each finding you didn't apply and why
 - anything you could not read or verify

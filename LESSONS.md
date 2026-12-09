@@ -2,6 +2,14 @@
 
 Things this project learned the hard way, newest first. Each one says what happened and what to do differently.
 
+## 2026-12-10 - Ask the transcripts about the host before building a test session
+
+The role agents depended on host behaviour nobody had checked: whether an agent's own prompt survives its compaction, what its first request weighs, whether siblings share a cache. The plan was to run probe sessions headless, and `claude -p` started from inside the desktop app couldn't sign in. A running session doesn't load an agent file added mid-run, and a slash command pasted as a session's first message is recorded as pasted text and never invoked, so the deliberate-use gate stayed shut on the first probe. Meanwhile the answer to the hardest question was already on disk: Claude Code records every request's system prompt and tool list in the transcript (`api-request-shape`), and all 122 subagents that compacted that month had been sent the same system prompt after compaction as before. Read the recorded requests first. Then plan a live probe as a minute of the owner's time (open this folder, type this line), because only the owner can start a session there and open the gate.
+
+## 2026-12-10 - Put a chance baseline beside a replay's hit rate
+
+The absence replay's first table said the planned list found a refuting page for 41% of wrong lines and the engine's word search for 61%. Both looked like signal until eight random pages of the same topic scored 43%: the checkers' evidence lists were broad, so many pages cited some refuting moment, and the list by meaning was no better than chance. A hit rate means nothing until it sits beside what a random pick of the same size gets on the same data.
+
 ## 2026-12-09 - A date in the frontmatter says when a thing was filed, not when it arrived
 
 The first design for checking open questions asked whether a page cited a source "added" after the question was written. Measured, it missed: in a long ingest every source is registered up front, and its evidence lands on the pages days later, so the sources that partly answered three stale questions all carried the same `added` day as the questions themselves, with no time of day to order them. The test that worked read each page as it stood at the question's commit and as it stands now. When a signal depends on "when", check which event the date records before building on it; git can usually say when the thing itself changed.

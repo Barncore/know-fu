@@ -75,6 +75,18 @@ The seven rules that follow:
 
 Newest first. Each entry is the owner's decision unless it says otherwise.
 
+### 10 December 2026: rules go where the agent is looking, and every agent can check its own files
+
+A scan of the December ingests (eleven sessions, 230 subagents) found that subagents did 76% of the spend, that an agent's cost is its turns times its context, that subagents reread their brief after only 23 of 134 compactions, and that ten of twelve dropped steps came from a rule that lived only in a guide read once, not from a compaction. Two plans were written apart from each other from the scan and merged. The owner approved all four phases ("Approve all four phases"), funded the four experiments, and left the two checker lines he declined on 7 December to the agent ("I guess do what you think is best"); the agent's call was to add them in the 0.18.0 shape, on a commit only, about the change in front of it, never blocking, because the reread sentence works for the lead and can't reach the writers who wrote most pages.
+
+- **Measure first.** Before anything was built, the host behaviour the role agents depend on was tested on a copy of the library. An agent's own instructions are sent as its system prompt, which every compacted subagent was sent unchanged after compaction (122 of 122). A role agent started at 14,000 tokens against 57,000 for a general-purpose one, got the global instructions, got through the deliberate-use gate once the owner had invoked the skill, and opened frames.
+- **Each subagent role is written once.** Readers, writers and fresh readers get their standing rules from `references/roles/`, which on Claude Code are plugin agents with a short tool list and no pinned model. What needs judgment for a source stays in the lead's dispatch.
+- **Any agent can check its own files,** read-only, without the lock, and see only its own problems.
+- **A line saying a source leaves something out is written for the source in view.** The agent's choice, his to overrule: it carries a citation of the stretch searched ("Venn's handbook states no limit [VNH p.1-240]"), so the rule that a key appears only inside a citation bracket still holds. A line for the whole teacher waits for a closing pass.
+- **The absence list ranks by words.** The plan had the engine list each such line beside its nearest pages by meaning. Replayed on 256 lines checkers had found wrong, that list held a page citing the refuting moment for 41%, no better than eight random pages of the topic; the engine's word search held one for 61%. The owner chose words ("Rank by words").
+- **What it no longer does:** nothing is removed. A general-purpose agent is still there for a job that needs the browser or market data.
+- **How to tell whether it worked.** In the next long ingest, `scripts/run-report.mjs` should show subagent start context near 14,000, rereads after compaction no longer needed for the role's rules, and few or no checker scripts written by subagents (210 in the scan).
+
 ### 9 December 2026: open questions are weighed at the end of each ingest
 
 After the first AI-research domain was finished, a scan of its 68 open questions found 11 partly answered elsewhere in the library, mostly in other topics, and nobody had noticed. The process opened questions reliably and closed them only by luck. The owner reads the questions to choose his next ingest, and he holds that the seed of a great hypothesis is asking the best question, so he wants this done well and cheaply. A second model designed it, measured it against the 11, and the owner decided:

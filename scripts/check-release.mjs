@@ -1,10 +1,12 @@
 // Looks through the files git tracks (or, with --staged, the staged versions) before a push to a public
 // repository: paths that must never be released, private installation paths, credential patterns, and
-// relative links that point at nothing. With --staged it also checks that the change log came along.
+// relative links that point at nothing, and that each agent definition is the copy of its role file. With --staged
+// it also checks that the change log came along.
 // A pass means these patterns weren't found. It doesn't prove nothing private is there: read the diff.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { agentFiles } from './sync-agents.mjs';
 
 const app = path.resolve(import.meta.dirname, '..');
 const staged = process.argv.includes('--staged');
@@ -45,6 +47,11 @@ if (staged && changed.some(p => /^(?:plugin|scripts|test)\//.test(p))) {
   if (!changed.includes('CHANGELOG.md')) throw Error('A change to the plugin, scripts or tests needs a staged CHANGELOG entry.');
   const docs = changed.some(p => p === 'README.md' || /^docs\/.+\.md$/.test(p) || /^plugin\/(?:docs|skills)\/.+\.md$/.test(p));
   if (!docs && !/Documentation impact:\s*none/i.test(contents.get('CHANGELOG.md') ?? '')) throw Error('Update the affected docs, or record "Documentation impact: none" with the reason in the change log.');
+}
+
+// The agent definitions are copies of the role files: the copy that ships has to be the text that was tested.
+for (const [rel, expected] of agentFiles(rel => contents.get(rel) ?? '')) {
+  if ((contents.get(rel) ?? '').replace(/\r\n/g, '\n') !== expected) throw Error(`${rel} differs from its role file. Run node scripts/sync-agents.mjs and stage the result.`);
 }
 
 const version = JSON.parse(contents.get('package.json')).version;

@@ -6,8 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { checkLibrary } from '../plugin/engine/check.ts';
-import { runTool, TOOLS } from '../plugin/engine/tools.ts';
-import { builtLibrary, ENGINE, PLUGIN, rpc } from './helpers.ts';
+import { newerEngine, runTool, TOOLS } from '../plugin/engine/tools.ts';
+import { builtLibrary, ENGINE, freshLibrary, PLUGIN, rpc } from './helpers.ts';
 
 test('the MCP server answers the handshake, lists the tools and runs one', async () => {
   const fx = await builtLibrary();
@@ -33,6 +33,52 @@ test('the MCP server answers the handshake, lists the tools and runs one', async
     assert.match(byId.get(4).result.content[0].text, /^NOT_FOUND:/);
     assert.equal(byId.get(5).error.code, -32601);
     assert.deepEqual(byId.get(6).result, {});
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('a newer installed version is named with its command line, and any other layout says nothing', async () => {
+  const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'kf-cache-'));
+  const fx = await builtLibrary();
+  try {
+    // Claude Code keeps each installed version as a folder named by its number, and marks one it retired.
+    const install = (v: string, retired = false) => {
+      fs.mkdirSync(path.join(cache, v, 'engine'), { recursive: true });
+      fs.writeFileSync(path.join(cache, v, 'engine', 'cli.ts'), '');
+      if (retired) fs.writeFileSync(path.join(cache, v, '.orphaned_at'), '1765000000000');
+    };
+    install('0.9.0', true);
+    install('0.18.0');
+    assert.equal(newerEngine(path.join(cache, '0.18.0'), '0.18.0'), '', 'nothing newer is installed');
+    install('0.19.9');
+    install('0.19.10');
+    install('0.20.0', true);
+    fs.mkdirSync(path.join(cache, 'notes'));
+    // Versions compare by number, and a retired one is never offered.
+    const line = newerEngine(path.join(cache, '0.18.0'), '0.18.0');
+    assert.match(line, /^A newer Know Fu is installed: 0\.19\.10, and this session runs 0\.18\.0\. Use it from a shell with node "[^"]*\/0\.19\.10\/engine\/cli\.ts" <command>; the tools here stay on 0\.18\.0 until the session restarts\.$/);
+    // A source checkout, or Codex's copy, isn't kept by version, so nothing is said there.
+    assert.equal(newerEngine(PLUGIN), '');
+    // From a copy kept by version, status and check say it, whatever version the copy's manifest gives.
+    fs.cpSync(PLUGIN, path.join(cache, '1.0.0'), { recursive: true });
+    install('99.0.0');
+    for (const command of ['status', 'check']) {
+      const run = spawnSync(process.execPath, [path.join(cache, '1.0.0', 'engine', 'cli.ts'), command], { encoding: 'utf8', env: { ...process.env, KNOW_FU_CONFIG: fx.config, KB_PROJECT: path.join(fx.dir, 'elsewhere') } });
+      assert.match(run.stdout, /^A newer Know Fu is installed: 99\.0\.0, and this session runs /m, `${command}: ${run.stderr}`);
+    }
+  } finally {
+    fs.rmSync(cache, { recursive: true, force: true });
+    fx.cleanup();
+  }
+});
+
+test("a new library's AGENTS.md asks the owner to type the skill's command, since only the owner can invoke it", () => {
+  const fx = freshLibrary();
+  try {
+    const text = fs.readFileSync(path.join(fx.root, 'AGENTS.md'), 'utf8');
+    assert.match(text, /only the owner can invoke it\. If it isn't loaded in this session, ask the owner to type `\/know-fu:know-fu` \(Claude Code\) or `\$know-fu` \(Codex\) before any work here\./);
+    assert.doesNotMatch(text, /Invoke the Know Fu skill/);
   } finally {
     fx.cleanup();
   }

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { checkLibrary, commitLibrary, formatReport, sourceCounts } from './check.ts';
+import { checkFiles } from './checkfiles.ts';
 import { configPath, isHome, loadConfig, pinsFor, projectDir, requireHome, saveConfig } from './config.ts';
 import type { Config } from './config.ts';
 import { embedderLabel, embedderOf, semanticSearch, syncVectors } from './embed.ts';
@@ -28,6 +29,38 @@ export function version(): string {
   } catch {
     return 'unknown';
   }
+}
+
+const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
+const semver = (a: string, b: string) => {
+  const [x, y] = [SEMVER.exec(a)!, SEMVER.exec(b)!];
+  return Number(x[1]) - Number(y[1]) || Number(x[2]) - Number(y[2]) || Number(x[3]) - Number(y[3]);
+};
+
+/**
+ * One line when a newer Know Fu is installed than the one this session runs, or nothing. Claude Code keeps each
+ * installed version as a folder named by its number, side by side, and marks one it has retired with .orphaned_at;
+ * a session keeps the engine it started with. One run's writers checked with 0.17.2 while 0.17.3 shipped mid-run,
+ * and nobody knew until the owner pasted the release note in. Any other layout (Codex, a source checkout) prints nothing.
+ */
+export function newerEngine(root = path.join(ENGINE_DIR, '..'), running = version()): string {
+  const own = path.basename(root);
+  if (!SEMVER.test(own)) return '';
+  const current = SEMVER.test(running) ? running : own;
+  const parent = path.dirname(root);
+  let names: string[];
+  try {
+    names = fs.readdirSync(parent);
+  } catch {
+    return '';
+  }
+  const newest = names
+    .filter(n => SEMVER.test(n) && semver(n, current) > 0 && exists(path.join(parent, n, 'engine', 'cli.ts')) && !exists(path.join(parent, n, '.orphaned_at')))
+    .sort(semver)
+    .at(-1);
+  if (!newest) return '';
+  const cli = path.join(parent, newest, 'engine', 'cli.ts').replace(/\\/g, '/');
+  return `A newer Know Fu is installed: ${newest}, and this session runs ${current}. Use it from a shell with node "${cli}" <command>; the tools here stay on ${current} until the session restarts.`;
 }
 
 /**
@@ -98,7 +131,8 @@ function pathsOf(value: unknown): string[] | undefined {
 }
 
 function status(): string {
-  const out = [`Know Fu ${version()}`, `Config: ${configPath()}`];
+  const newer = newerEngine();
+  const out = [`Know Fu ${version()}`, ...(newer ? [newer] : []), `Config: ${configPath()}`];
   let config: Config;
   try {
     config = loadConfig();
@@ -400,22 +434,30 @@ export const TOOLS: Tool[] = [
   {
     name: 'kf_check',
     description:
-      'Checks the whole library: frontmatter, links, citations, quoted words against the source text, principles and their evidence, source maps and sizes. Brings the derived parts in step (the list of principles on each topic page, the notes under each principle, the index, search). With commit set to a message and no errors, records the change in log.md and commits it to the library\'s git history.',
+      'Checks the whole library: frontmatter, links, citations, quotations against the source text, principles and their evidence, source maps and sizes. Rebuilds generated parts (topic and principle lists, index, search). With commit set to a message and no errors, records the change in log.md and commits it to git. With only and no commit, checks just those, changing nothing.',
     inputSchema: {
       type: 'object',
       properties: {
         commit: str('A message, such as "ingest: The Wood Kiln Handbook". Its first line goes in log.md, and lines after a blank line become the commit\'s body. Home session only.'),
-        only: { type: 'array', items: { type: 'string' }, description: 'With commit: the files or folders to commit, when another session has unfinished pages in the library. Errors outside them then don\'t stop the commit.' },
+        only: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            "With commit: the paths to commit, when another session has unfinished pages; errors outside them don't stop it. Without commit: what to check; full paths reach notes and drafts outside the library.",
+        },
         warnings: { type: 'boolean', description: 'Set false to list errors only.' },
-        sources: { type: 'boolean', description: 'Set true to list every source, not only those part-way through their map.' },
+        sources: { type: 'boolean', description: 'Set true to list every source, not just unfinished ones.' },
       },
     },
     run: async args => {
       const config = loadConfig();
       const home = isHome(config) || process.env.KNOW_FU_WRITE_ANYWHERE === '1';
+      const newer = newerEngine();
+      const files = args.commit ? [] : (Array.isArray(args.only) ? args.only : args.only ? [args.only] : []).map(String).filter(f => f.trim());
+      // Named files without a commit: read-only, so no lock, nothing rebuilt and no index or vector sync.
+      if (files.length) return { text: checkFiles(config.library, files, { warnings: args.warnings !== false }) + (newer ? `\n\n${newer}` : '') };
       if (args.commit) requireHome(config, 'Committing');
       const only = pathsOf(args.only);
-      if (only && !args.commit) fail('INVALID', 'only goes with commit: it names what the commit takes.');
       const work = async () => {
         const report = checkLibrary(config.library, { fix: home });
         let embedded = '';
@@ -438,7 +480,7 @@ export const TOOLS: Tool[] = [
             embedded = `\n- semantic search: not updated (${error.message})`;
           }
         }
-        let text = formatReport(report, { warnings: args.warnings !== false, sources: args.sources === true }) + embedded + questions;
+        let text = formatReport(report, { warnings: args.warnings !== false, sources: args.sources === true }) + embedded + questions + (newer ? `\n\n${newer}` : '');
         if (!args.commit) return { text };
         // A commit that names its files answers for those files. What another session is still writing can't stop it.
         const stopping = only ? report.errors.filter(e => only.some(o => e.file === o || e.file.startsWith(o + '/'))) : report.errors;

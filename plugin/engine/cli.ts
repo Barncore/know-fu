@@ -6,7 +6,7 @@
 //   node cli.ts source add <file> --title "…" --authors "A; B" --year 2018 --key WKH
 //   node cli.ts read WKH p.67-80        node cli.ts read WKH p.112 --view image
 //   node cli.ts recall "how do I …" --topic audio/mixing --budget 10000
-//   node cli.ts check --commit "ingest: …"
+//   node cli.ts check --commit "ingest: …"        node cli.ts check --files "notes/R05.md; staging/skills"
 //   node cli.ts move audio/mixing#gain-before-tone audio/mastering --dry-run
 import { loadConfig, requireHome } from './config.ts';
 import { initLibrary, scaffold } from './init.ts';
@@ -50,7 +50,13 @@ const HELP = `Know Fu command line. Commands:
   source info <link>                  what a video link points at, before adding it (source add takes a link too)
   source relink <folder>              point sources at their recordings in a folder, found by hash (--dry-run)
   check                               check the library (--commit "message" or --commit-file <file>, whose first line is the summary;
-                                      --only "path; path" to commit just those; --errors-only; --sources to list every source)
+                                      --only "path; path" to commit just those; --errors-only, which counts the warnings it hides;
+                                      --sources to list every source)
+  check --files "path; path"          check just these files or folders and change nothing, from any session: each file's problems
+                                      and word count, and one line for the rest of the library. Paths from the library's top or full
+                                      paths. Reader notes and drafts outside the library get their citations and quotations checked;
+                                      a draft laid out as <topic>/principles/<id>.md, <topic>/notes/<name>.md or <topic>/TOPIC.md
+                                      gets the page rules too, and a link to a page not written yet is a note. Takes --errors-only
   inbox --title "…" --body "…"        save something to the inbox
   pin [topic]                         pin a topic to a project (--project, --remove)
   move <from> <to> [<from> <to> …]    move or rename a note, a principle (domain/topic#id) or a topic as one change, with every link, pin and
@@ -132,9 +138,12 @@ async function main() {
       });
     case 'check': {
       if (text('commit') && text('commit_file')) throw new Error('check takes --commit or --commit-file, not both.');
+      if (flags.files !== undefined && (text('commit') || text('commit_file') || flags.only !== undefined))
+        throw new Error('check --files only reads. To commit named pages, use --commit with --only "path; path".');
+      if (flags.files === true) throw new Error('check --files needs the files: --files "path; path".');
       return out('kf_check', {
         commit: text('commit_file') ? readText(text('commit_file')!) : text('commit'),
-        only: text('only')
+        only: (text('files') ?? text('only'))
           ?.split(';')
           .map(a => a.trim())
           .filter(Boolean),

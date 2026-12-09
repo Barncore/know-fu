@@ -214,7 +214,7 @@ export function imageFiles(doc: Doc): string[] {
     });
 }
 
-function loadDoc(file: string, root: string): Doc {
+export function loadDoc(file: string, root: string): Doc {
   const parsed = parseFrontmatter(readText(file));
   const { links, cites, images } = scan(parsed.body, parsed.bodyLine);
   return {
@@ -291,7 +291,7 @@ export const sourceName = (source: Source) => (asList(source.fm.authors)[0] || a
 /** "Mara Venn (WKH)": how a source is named wherever a person will read it. */
 export const sourceLabel = (source: Source) => `${sourceName(source)} (${source.key})`;
 
-function loadPrinciple(file: string, root: string, topic: string): Principle {
+export function loadPrinciple(file: string, root: string, topic: string): Principle {
   const doc = loadDoc(file, root);
   const sections = splitSections(doc.body, doc.bodyLine);
   const opening = sections.length
@@ -416,8 +416,16 @@ export function backing(lib: Library, principle: Principle): string {
   return parts.join('; ');
 }
 
-/** Units a locator names, as [first, last] indexes into source.units, or null when it names nothing. */
-export function resolveLoc(source: Source, loc: string): [number, number] | null {
+/**
+ * Units a locator names, as [first, last] indexes into source.units, or null when it names nothing.
+ *
+ * A time range that starts before the first thing said starts with it: a recording rarely speaks at 0:00, and
+ * "[0:00-12:30]" is how a person writes "from the start" (the format guide's own example). Read strictly, it cost
+ * two course ingests 55 and 29 map errors, by the December 2026 scan of ingests. `pastEnd` lets a range run past
+ * the last line too, for a reader asking for the rest of a recording; the
+ * checker leaves it off, since a citation past the end is more often a typo than a wish.
+ */
+export function resolveLoc(source: Source, loc: string, options: { pastEnd?: boolean } = {}): [number, number] | null {
   const numbered = /^(p|s)\.(\d+)(?:-(\d+))?$/.exec(loc);
   if (numbered) {
     const kind = numbered[1] === 'p' ? 'page' : 'section';
@@ -433,10 +441,15 @@ export function resolveLoc(source: Source, loc: string): [number, number] | null
   const b = to ? parseTime(to) : a;
   if (a === null || b === null || b < a) return null;
   const at = (t: number) => source.units.findIndex(u => u.kind === 'time' && t >= u.n && t < (u.end ?? u.n + 1));
-  const first = at(a);
+  const opening = source.units[0];
+  const closing = source.units.at(-1);
+  const ranged = to !== undefined && opening?.kind === 'time';
+  let first = at(a);
+  if (first < 0 && ranged && a < opening.n && b >= opening.n) first = 0;
   let last = at(b);
   // A citation at the very end of a recording belongs to the last unit.
-  if (last < 0 && source.units.length && b === (source.units.at(-1)!.end ?? -1)) last = source.units.length - 1;
+  if (last < 0 && closing && b === (closing.end ?? -1)) last = source.units.length - 1;
+  if (last < 0 && ranged && options.pastEnd && first >= 0 && b > (closing!.end ?? closing!.n)) last = source.units.length - 1;
   return first >= 0 && last >= 0 ? [first, last] : null;
 }
 
@@ -482,6 +495,15 @@ function parseMap(source: Source): MapEntry[] {
   });
 }
 
+/** A topic from its page and its principle files. `dir` is the topic's folder, `topicPath` its "domain/topic". */
+export function makeTopic(doc: Doc, topicPath: string, dir: string, principles: Principle[]): Topic {
+  const sections = splitSections(doc.body, doc.bodyLine);
+  const [domain, slug] = topicPath.split('/');
+  // A library from before 0.12 keeps its principles on the topic page and its notes in accounts/.
+  const legacy = exists(path.join(dir, 'accounts')) || /^### /m.test(section(sections, 'Principles')?.raw ?? '');
+  return { ...doc, path: topicPath, domain, slug, dir, sections, frame: section(sections, 'Frame')?.text ?? '', principles: inPageOrder(principles, sections), legacy };
+}
+
 export function loadLibrary(root: string): Library {
   textCache.clear();
   const lib: Library = { root, domains: [], topics: [], notes: [], sources: [], ideas: [], inbox: [], stray: [] };
@@ -496,25 +518,9 @@ export function loadLibrary(root: string): Library {
       const file = path.join(dir, 'TOPIC.md');
       const topicPath = `${domain}/${topic}`;
       if (exists(file)) {
-        const doc = loadDoc(file, root);
-        const sections = splitSections(doc.body, doc.bodyLine);
-        // A library from before 0.12 keeps its principles on the topic page and its notes in accounts/.
-        const legacy = exists(path.join(dir, 'accounts')) || /^### /m.test(section(sections, 'Principles')?.raw ?? '');
-        lib.topics.push({
-          ...doc,
-          path: topicPath,
-          domain,
-          slug: topic,
-          dir,
-          sections,
-          frame: section(sections, 'Frame')?.text ?? '',
-          principles: inPageOrder(
-            listFiles(path.join(dir, 'principles')).map(name => loadPrinciple(path.join(dir, 'principles', name), root, topicPath)),
-            sections,
-          ),
-          legacy,
-        });
-        if (legacy)
+        const made = makeTopic(loadDoc(file, root), topicPath, dir, listFiles(path.join(dir, 'principles')).map(name => loadPrinciple(path.join(dir, 'principles', name), root, topicPath)));
+        lib.topics.push(made);
+        if (made.legacy)
           lib.stray.push(`knowledge/${topicPath} is laid out the way Know Fu was before 0.12 (principles on the topic page, an accounts folder). Run "migrate" from the command line to move it to principle files and notes.`);
       } else lib.stray.push(`knowledge/${topicPath} has no TOPIC.md`);
       for (const name of listFiles(path.join(dir, 'notes')))
