@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { checkLibrary, commitLibrary, formatReport, sourceCounts } from './check.ts';
 import { checkFiles } from './checkfiles.ts';
+import { openRuns, runLine } from './runs.ts';
 import { configPath, isHome, loadConfig, pinsFor, projectDir, requireHome, saveConfig } from './config.ts';
 import type { Config } from './config.ts';
 import { embedderLabel, embedderOf, semanticSearch, syncVectors } from './embed.ts';
@@ -14,6 +15,7 @@ import { loadLibrary, topicByPath } from './library.ts';
 import { brief, connect, read, recall } from './recall.ts';
 import { syncIndex } from './search.ts';
 import { questionChanges, questionNotice } from './questions.ts';
+import { absenceTally, dueLines } from './due.ts';
 import { abandonSource, embedLine, findSource, finishSource, keepExhibit, prepareSource, relinkSources } from './sources.ts';
 import { exists, fail, readJson, samePath, slugify, today, writeText } from './util.ts';
 
@@ -159,6 +161,9 @@ function status(): string {
     const last = spawnSync('git', ['log', '-1', '--format=%h %cs %s'], { cwd: config.library, encoding: 'utf8' }).stdout.trim();
     out.push(`History: ${last || 'no commits yet'}${dirty ? `; ${dirty} uncommitted ${dirty === 1 ? 'change' : 'changes'}` : ''}`);
   } else out.push('History: the library is not a git repository yet (kf_check with commit creates one).');
+  // Read from the cards each time and stored nowhere: a run that stopped is named here until its card is closed.
+  const runs = openRuns(config, report.errors.map(e => e.file));
+  if (runs.length) out.push(`Open ${runs.length === 1 ? 'run' : 'runs'}, each with a card to read before resuming it:`, ...runs.map(runLine));
   out.push(
     '',
     'Tools on this machine:',
@@ -466,11 +471,22 @@ export const TOOLS: Tool[] = [
           const lib = loadLibrary(config.library);
           // Read without the network: what this change does to open questions, so the step that weighs them
           // isn't forgotten after a compaction drops the guide. Only what the change itself wrote is asked about.
+          // Absence lines the change writes go on the same line, since the same command weighs them.
           try {
-            const notice = questionNotice(lib, only);
+            let absences = { lines: 0, pages: 0 };
+            try {
+              absences = absenceTally(lib, only);
+            } catch {}
+            const notice = questionNotice(lib, only, absences);
             if (notice.line) questions = `\n${notice.line}`;
             for (const q of notice.unlinked)
               report.warnings.push({ level: 'warn', code: 'question', file: q.file, message: `the open question "${q.text.length > 90 ? q.text.slice(0, 87) + '…' : q.text}" names no principle or note. Say which it bears on with a link, so new evidence there brings it back to be weighed.` });
+          } catch {}
+          // The other steps a lead drops after a compaction, read from the same change: each line only when its step
+          // looks undone, and the two judged over a finished stretch of work only with a commit.
+          try {
+            const due = dueLines(lib, { only, commit: !!args.commit, absences: false });
+            if (due.length) questions += `\n${due.join('\n')}`;
           } catch {}
           syncIndex(lib);
           try {

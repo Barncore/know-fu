@@ -75,6 +75,16 @@ The seven rules that follow:
 
 Newest first. Each entry is the owner's decision unless it says otherwise.
 
+### 10 December 2026: a run keeps a card, and the check names what is due (0.20.0)
+
+The second phase of the plan approved this day. The owner said to release it without waiting for him ("install and push 0.20.0 to main once it's finished").
+
+- **Run cards stay Markdown.** A long ingest keeps `RUN.md` and `log.md` in a folder outside the library that the config names; the engine reads them for `kf_status` and the session-start note and stores nothing. 0.6 removed jobs and a ledger from the engine on purpose, and a card is the form every run had already built by hand.
+- **The two lines declined on 7 December shipped,** with two more, as lines on the check's reply about the change in front of it, never blocking: the domain page, pictures, a principle that took a new teacher's evidence unread, and the count of absence lines. The owner left the call to the agent; the reason and each line's replay are in the change log.
+- **A teacher is a family of more than one source** in those lines. The agent's choice, his to overrule: a reading list of single papers would otherwise call every paper a new teacher.
+- **Absence lines are weighed by words,** as the owner chose after the replay.
+- **How to tell whether it worked.** In the next long ingest, no stop goes unnoticed (a later session's `kf_status` names the run), and the domain page, pictures and rewrites land in the same ingest rather than a repair pass.
+
 ### 10 December 2026: rules go where the agent is looking, and every agent can check its own files
 
 A scan of the December ingests (eleven sessions, 230 subagents) found that subagents did 76% of the spend, that an agent's cost is its turns times its context, that subagents reread their brief after only 23 of 134 compactions, and that ten of twelve dropped steps came from a rule that lived only in a guide read once, not from a compaction. Two plans were written apart from each other from the scan and merged. The owner approved all four phases ("Approve all four phases"), funded the four experiments, and left the two checker lines he declined on 7 December to the agent ("I guess do what you think is best"); the agent's call was to add them in the 0.18.0 shape, on a commit only, about the change in front of it, never blocking, because the reread sentence works for the lead and can't reach the writers who wrote most pages.

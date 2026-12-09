@@ -83,6 +83,7 @@ All in `~/.know-fu/config.json`. Set `KNOW_FU_CONFIG` to use a different file.
 |---|---|
 | `library` | The library folder |
 | `deliberate_use` | `true` (the default) keeps the tools closed in a chat until the skill is invoked there. `false` opens them everywhere |
+| `runs` | Optional. The folder, outside the library, where long ingests keep their run cards (`<run>/RUN.md` and `log.md`). `kf_status` lists the open ones, and in Claude Code a home session that was compacted or resumed starts with the list |
 | `pins` | Project folder to topic paths. Written by `kf_pin`; sessions in a pinned project start with those topics' principles in context |
 | `tools` | Full paths for `pdftotext`, `pdftoppm`, `ffmpeg`, `ffprobe`, `pandoc`, when PATH finds the wrong one or none |
 | `embedder` | Optional semantic search. See below |

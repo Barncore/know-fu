@@ -8,7 +8,7 @@ This folder is the whole product. A host (Claude Code or Codex) installs it as i
 | `agents/` | The same three roles as Claude Code agents (`kf-reader`, `kf-writer`, `kf-checker`), written from the role files by `scripts/sync-agents.mjs` in the repository |
 | `engine/` | The engine: extraction, the checker, search and the nine `kf_*` tools. TypeScript that Node runs directly. `engine/cli.ts` is the command line |
 | `scripts/launch.mjs` | Starts the MCP server for a chat |
-| `scripts/gate.mjs`, `scripts/session.mjs`, `hooks/hooks.json` | Claude Code hooks: deliberate use, and pinned topics at session start |
+| `scripts/gate.mjs`, `scripts/session.mjs`, `hooks/hooks.json` | Claude Code hooks: deliberate use, pinned topics at session start, and open run cards after a compaction |
 | `.claude-plugin/`, `.codex-plugin/` | Each host's manifest |
 | `docs/` | [Setup](docs/setup.md), [how it works](docs/architecture.md), [lineage](docs/lineage.md) |
 

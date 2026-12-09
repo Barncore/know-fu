@@ -10,6 +10,8 @@ export type Config = {
   library: string;
   /** When true, the tools stay closed in a chat until the user invokes the skill there, unless the project is pinned. */
   deliberate_use?: boolean;
+  /** The folder that holds run cards, one folder per run with its RUN.md and log.md. Outside the library. */
+  runs?: string;
   /** Project folder -> topic paths whose principles load at session start in that project. */
   pins?: Record<string, string[]>;
   /** Full paths for tools that aren't on PATH, or where PATH finds the wrong one. */

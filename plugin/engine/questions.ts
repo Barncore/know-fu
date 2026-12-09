@@ -25,8 +25,8 @@ export const NEAREST = 8;
 export type Question = { topic: Topic; text: string; principles: Principle[]; notes: Note[] };
 
 const UNCOMMITTED = /^0+$/;
-const rel = (lib: Library, file: string) => path.relative(lib.root, file).replace(/\\/g, '/');
-const under = (file: string, paths: string[]) => paths.some(p => file === p || file.startsWith(p.replace(/\/+$/, '') + '/'));
+export const rel = (lib: Library, file: string) => path.relative(lib.root, file).replace(/\\/g, '/');
+export const under = (file: string, paths: string[]) => paths.some(p => file === p || file.startsWith(p.replace(/\/+$/, '') + '/'));
 
 /** A topic path, a domain, or nothing for the whole library. */
 function inScope(topic: Topic, scope?: string): boolean {
@@ -67,7 +67,7 @@ const queryOf = (q: Question) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-function git(root: string, args: string[]): { ok: boolean; out: string } {
+export function git(root: string, args: string[]): { ok: boolean; out: string } {
   const run = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
   return { ok: run.status === 0, out: run.stdout ?? '' };
 }
@@ -91,7 +91,7 @@ function blameOf(root: string, file: string, cache: Map<string, Map<string, stri
  * The sources a principle or a note rests on, read from its text: a principle's evidence headings and the sources
  * it lists as restating them, a note's `sources`. Null when there was no such file.
  */
-function keysIn(text: string | null, isNote: boolean): Set<string> | null {
+export function keysIn(text: string | null, isNote: boolean): Set<string> | null {
   if (text === null) return null;
   if (isNote) return new Set(asList(parseFrontmatter(text).fm.sources));
   const keys = new Set<string>();
@@ -254,7 +254,7 @@ export function listQuestions(lib: Library, scope?: string): string {
 }
 
 /** Files that differ from the last commit, staged or not, and files git doesn't track yet, from the library root. */
-function changedFiles(root: string): string[] {
+export function changedFiles(root: string): string[] {
   const tracked = git(root, ['diff', '--name-only', '-z', 'HEAD']).out.split('\0');
   const untracked = git(root, ['ls-files', '--others', '--exclude-standard', '-z']).out.split('\0');
   return [...new Set([...tracked, ...untracked].filter(Boolean))];
@@ -266,8 +266,11 @@ export type QuestionNotice = { line: string; unlinked: { file: string; text: str
  * What a check says about questions in the work not yet committed, without the network: how many questions name a
  * principle that gained a source in it, and how many it wrote. Written questions that name nothing they bear on
  * come back apart, since a question with no link is never brought back by new evidence on its principle.
+ *
+ * `absences` counts the absence lines the change writes (due.ts). The weigh list takes both, so one line points at
+ * it: a second line naming the same command on nearly every ingest commit would be read as noise.
  */
-export function questionNotice(lib: Library, only?: string[]): QuestionNotice {
+export function questionNotice(lib: Library, only?: string[], absences: { lines: number; pages: number } = { lines: 0, pages: 0 }): QuestionNotice {
   const changed = changedFiles(lib.root).filter(f => !only?.length || under(f, only));
   if (!changed.length) return { line: '', unlinked: [] };
   const touched = new Set(changed);
@@ -285,9 +288,15 @@ export function questionNotice(lib: Library, only?: string[]): QuestionNotice {
     }
     if (q.principles.some(p => touched.has(rel(lib, p.file)) && gainedSince(lib, p.file, 'HEAD', gains).keys.length)) named++;
   }
-  if (!named && !written) return { line: '', unlinked };
-  const parts = [named && `gives new evidence to principles that ${named} open ${named === 1 ? 'question names' : 'questions name'}`, written && `writes ${written} ${written === 1 ? 'question' : 'questions'}`].filter(Boolean);
-  return { line: `- open questions: this change ${parts.join(', and ')}. Before the ingest's last commit, \`cli.ts questions --weigh\` lists each with the pages that might now answer part of it, near ones included.`, unlinked };
+  if (!named && !written && !absences.lines) return { line: '', unlinked };
+  const parts = [
+    named && `gives new evidence to principles that ${named} open ${named === 1 ? 'question names' : 'questions name'}`,
+    written && `writes ${written} ${written === 1 ? 'question' : 'questions'}`,
+    absences.lines && `writes ${absences.lines} absence ${absences.lines === 1 ? 'line' : 'lines'} (a sentence saying a source leaves something out) on ${absences.pages} ${absences.pages === 1 ? 'page' : 'pages'}`,
+  ].filter(Boolean);
+  const label = named || written ? (absences.lines ? 'open questions and absence lines' : 'open questions') : 'absence lines';
+  const what = named || written ? 'the pages that might now answer part of it, near ones included' : 'the pages that might show the source does say it';
+  return { line: `- ${label}: this change ${parts.join(', and ')}. Before the ingest's last commit, \`cli.ts questions --weigh\` lists each with ${what}.`, unlinked };
 }
 
 /** One topic page's open questions, from its text. */

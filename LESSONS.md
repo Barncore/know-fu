@@ -2,6 +2,18 @@
 
 Things this project learned the hard way, newest first. Each one says what happened and what to do differently.
 
+## 2026-12-10 - A line about the change in front of it speaks once
+
+The domain-page line on the check's reply fires on the change that brings a new topic or teacher. Once that change is committed, the next check compares against a HEAD that already holds the topic, and the line never prints again, though the domain page still doesn't name it. That is the right trade for a reminder the lead reads at the commit (a standing warning measured on 7 December printed 117 lines on a library that prints 4), but it means a lead who commits past the line has lost it. Decide for each such line whether it should speak once or stand, and say which in the guide.
+
+## 2026-12-10 - A test that matches a word can match its negation
+
+A test asserted a commit happened with a pattern for "committed", and it passed on the reply "Not committed: fix the errors first." Match what only success prints, such as the commit hash, not a word failure shares.
+
+## 2026-12-10 - Broad patterns in a detector buy recall with hundreds of false matches
+
+The first absence-line detector had patterns like "the only" and a sentence opening on "No", each of which found one or two flagged sentences and hundreds of others. Measure each pattern's matches against the labelled set and the library separately, drop the ones whose matches are mostly noise, and measure precision on a sample the patterns weren't tuned on.
+
 ## 2026-12-10 - Ask the transcripts about the host before building a test session
 
 The role agents depended on host behaviour nobody had checked: whether an agent's own prompt survives its compaction, what its first request weighs, whether siblings share a cache. The plan was to run probe sessions headless, and `claude -p` started from inside the desktop app couldn't sign in. A running session doesn't load an agent file added mid-run, and a slash command pasted as a session's first message is recorded as pasted text and never invoked, so the deliberate-use gate stayed shut on the first probe. Meanwhile the answer to the hardest question was already on disk: Claude Code records every request's system prompt and tool list in the transcript (`api-request-shape`), and all 122 subagents that compacted that month had been sent the same system prompt after compaction as before. Read the recorded requests first. Then plan a live probe as a minute of the owner's time (open this folder, type this line), because only the owner can start a session there and open the gate.

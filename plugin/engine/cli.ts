@@ -17,6 +17,7 @@ import { runTool, TOOLS, withLock } from './tools.ts';
 import { readText } from './util.ts';
 import { loadLibrary } from './library.ts';
 import { listQuestions, weighQuestions } from './questions.ts';
+import { absenceGaps, weighAbsences } from './absence.ts';
 
 function parse(argv: string[]): { positional: string[]; flags: Record<string, string | boolean> } {
   const positional: string[] = [];
@@ -64,8 +65,12 @@ const HELP = `Know Fu command line. Commands:
                                       --commit-file <file>; "move" alone explains)
   questions [scope]                   every open question in a topic, a domain or the whole library, with the principles each names
   questions --weigh [scope]           the open questions to weigh at the end of an ingest, each with the pages that might now answer part
-                                      of it (--since <commit>: the commit before the ingest began, default the work not yet committed;
-                                      --only "path; path": just this session's pages)
+                                      of it, then the absence lines (a page saying a source leaves something out) written in that time or
+                                      about a teacher who gained a source, each with the pages that share most of its words (--since
+                                      <commit>: the commit before the ingest began, default the work not yet committed; --only "path; path":
+                                      just this session's pages)
+  questions --gaps <family> [scope]   every absence line about one teacher, with its page and line, for the next reader's dispatch
+                                      (a family as the source pages write it, or one of its source keys; a topic or domain to keep to)
   migrate                             move a library from before 0.12 to principle files and notes (--dry-run)`;
 
 async function main() {
@@ -155,14 +160,28 @@ async function main() {
       // A shell command and not a tool, as move is: a tool's description is in context for every chat.
       const config = loadConfig();
       const lib = loadLibrary(config.library);
+      if (flags.gaps !== undefined) {
+        // "--gaps venn ceramics/wood-firing": the family as the flag's value, and a topic or domain to keep to.
+        const family = text('gaps') ?? positional[0];
+        if (!family) throw new Error('questions --gaps needs a family, as the source pages write it, or one of its source keys: --gaps venn.');
+        console.log(absenceGaps(lib, family, text('gaps') ? positional[0] : positional[1]));
+        return;
+      }
       // "--weigh ai-agents" reads the scope as the flag's value, so either place is taken.
       const scope = positional[0] ?? (typeof flags.weigh === 'string' ? flags.weigh : undefined);
       const only = text('only')
         ?.split(';')
         .map(a => a.trim())
         .filter(Boolean);
-      // Weighing brings the vectors up to date, a file every check writes too, so it takes the library's lock.
-      console.log(flags.weigh !== undefined ? await withLock(config, 'weighing open questions', () => weighQuestions(lib, config, { since: text('since'), scope, only })) : listQuestions(lib, scope));
+      // Weighing brings the vectors and the search index up to date, files every check writes too, so it takes the lock.
+      if (flags.weigh === undefined) console.log(listQuestions(lib, scope));
+      else
+        console.log(
+          await withLock(config, 'weighing open questions and absence lines', async () => {
+            const questions = await weighQuestions(lib, config, { since: text('since'), scope, only });
+            return `${questions}\n\n${weighAbsences(lib, { since: text('since'), scope, only })}`;
+          }),
+        );
       return;
     }
     case 'inbox':

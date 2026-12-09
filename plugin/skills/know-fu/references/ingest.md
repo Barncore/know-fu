@@ -1,6 +1,6 @@
 # Ingesting a source
 
-Contents: what an ingest produces · what the library is for · what is worth keeping · extract and attach · weighing the logic · principles · notes · the stages · the second source and after · open questions against new evidence · a long source over several sessions · reading a long source with readers · a collection of sources with many writers · figures, tables and video · checking with a fresh reader · the report.
+Contents: what an ingest produces · what the library is for · what is worth keeping · extract and attach · weighing the logic · principles · notes · the stages · the second source and after · open questions against new evidence · a long source over several sessions · a run card, and stops, resumes and finishing · reading a long source with readers · a collection of sources with many writers · figures, tables and video · checking with a fresh reader · the report.
 
 ## What an ingest produces
 
@@ -158,7 +158,7 @@ The order matters, because each stage is what makes the next one possible.
 
 This is where the library gets smarter and not just bigger, and it is the case "Extract and attach" is written for. Three things to add:
 
-- After a source lands on an existing principle, read that whole file again and ask: if I wrote this today, with both sources in hand, what would be different? Rewrite what would. Its `support` may have moved up a kind, its Merit line may have a new objection or lose one, and its limit may be sharper. Leave alone what wouldn't change; editing for the sake of it wears a page down.
+- After a source lands on an existing principle, read that whole file again and ask: if I wrote this today, with both sources in hand, what would be different? A commit's check names each principle that took a new teacher's evidence with nothing above Evidence changed. Rewrite what would. Its `support` may have moved up a kind, its Merit line may have a new objection or lose one, and its limit may be sharper. Leave alone what wouldn't change; editing for the sake of it wears a page down.
 - A source that only restates still tests the entry it joins: "A source that restates", above, says what to ask of that entry.
 - A second source that states what the first only implied changes that first entry's weight, and one that shows where a principle fails gives it a real "Breaks when" in place of an inferred one. When another source of the same `family` lands on a principle or a note, check each line there that says the teacher leaves something out: the new source may be where they say it.
 - In "What it changed" on the new source's page, name which principles are new, which were strengthened, sharpened, qualified or disputed, and which notes are new or revised. Names and verdicts only: the content lives in the principle files and notes.
@@ -179,6 +179,8 @@ An invented example. "Does a ten minute hold keep the ash runs? Bears on [[#heat
 
 The commit names each question it removes. Name in the report what this ingest narrowed and closed.
 
+The same command then lists absence lines, the sentences saying a source or teacher leaves something out: each one the ingest wrote, and each older one about a teacher who gained a source in the ingest, with the pages that share most of its words, numbered in a key above the list. In four ingests checkers found 282 of 949 such lines wrong or partly wrong, and for 114 of 200 replayed a listed page cited the place that says it. Open the line's own page and the listed pages that cite its teacher, and leave the line, correct it with the citation, or rescope it to the source in view. A large ingest's list runs past 40,000 tokens, so weigh it a topic at a time (`questions --weigh <domain/topic>`). Before a reader starts on a teacher the library already holds, `questions --gaps <family>` lists the gaps the library records for them, for the dispatch.
+
 ## A long source over several sessions
 
 A book doesn't have to go in at once. Ingest a span of chapters, commit, and come back for the next span.
@@ -191,13 +193,43 @@ A book doesn't have to go in at once. Ingest a span of chapters, commit, and com
 - Say at the top of the topic page that it rests on part of a source, and remove the line when it no longer does. Principles that the unread chapters may overturn are worth an entry under Open questions.
 - Run one ingest, or one closing pass, per session. A session that carries a finished job's context into the next re-reads all of it on every turn: one ran a second ingest at a mean of 753,000 tokens of context, about five times what a fresh session would have read. A fresh session knows the library through `kf_brief` and the topic pages, and what the last job learned belongs in a file it reads.
 
+## A run card, and stops, resumes and finishing
+
+An ingest that spans sessions or hands work to agents keeps a run card: a folder named for the run inside the `runs` folder the config names, outside the library, with `RUN.md` and `log.md`. If the config names none, ask the owner where cards go and add it as `runs`. `kf_status` lists each open card with the uncommitted paths in the folders it owns, and in Claude Code a home session that was compacted or resumed starts with the same list. Every ingest so far kept such a file by hand, and it is what made each resume work; one that grew to 130,000 characters was reread whole each time, so dated lines go in `log.md`, which you search, and the card stays short enough to reread.
+
+```markdown
+---
+status: open
+owns:
+  - knowledge/ceramics/wood-firing
+  - sources/venn-*
+---
+
+# Venn's handbook
+
+## Job
+## The owner's decisions, in their words
+## Standing rules
+## To finish
+- [ ] the fresh check of each topic, committed
+## Agents
+| id | role | job | state | output file |
+## Next
+```
+
+- Commit your own paths at each safe point (`kf_check` with `commit` and `only`), so a stop leaves nothing that blocks the next commit.
+- Write each agent's id on the card when you start it, and resume a stopped agent before replacing it: it keeps what it read.
+- Where the host shows usage, look before each wave, and don't start one near the end of a usage window.
+- When the owner will be away, set a restart where the host offers one.
+- Close the card (`status: closed`) when To finish is done: every commit, check and the report. One ingest stopped with its commit and report undone, and no later session noticed.
+
 ## Reading a long source with readers
 
 `kf_read` returns about ten pages of a book per call and says where to continue. A source that fits comfortably in your context, you read yourself. Beyond roughly 60,000 words, split the reading across reader subagents, running at the same time. Readers write reading notes and nothing else. You stay the one mind that has seen the whole source, because principles only show up across chapters, and you write the plan, the principles and the topic page yourself.
 
 Each role's standing rules are written once, in `references/roles/` (`reader.md`, `writer.md`, `fresh-reader.md`). On Claude Code they are the agents `kf-reader`, `kf-writer` and `kf-checker`: dispatch those rather than a general-purpose agent, because an agent's own instructions survive its compaction and it starts at about a quarter of the context. Elsewhere, give the agent the role file's path to read first.
 
-The dispatch carries what the role can't know: the span, the paths to read and write, what matters most in this source and why, and the gaps the library already records for this teacher. Write it to a file and give the agent the path, since a compaction summarises a dispatch away. Reading notes are working files, deleted before the commit. Two writers never share a file.
+The dispatch carries what the role can't know: the span, the paths to read and write, what matters most in this source and why, and the gaps the library already records for this teacher (`questions --gaps <family>`, kept to the topic). Write it to a file and give the agent the path, since a compaction summarises a dispatch away. Reading notes are working files, deleted before the commit. Two writers never share a file.
 
 **Cost and job size.** Every turn re-reads the agent's whole context, so the second half of a long job costs far more than the first. Measured in December 2026: a reader 350,000 to 470,000 tokens, a writer about 4.9M and a fresh check with its fixes about 6.3M (counting a cached re-read as a tenth of fresh input), a check of gap lines about 450,000 a topic. Leads' first estimates of the agent count ran at about half the real number, so double yours before you quote the owner. Size each job to finish well before the agent would compact: to start with, one lesson with a screen, or about 25,000 words of papers, per reader. Quote the owner the count and cost before starting more than five agents, run them in waves of up to five so a usage limit doesn't stop them all, and quote again after the first wave.
 
