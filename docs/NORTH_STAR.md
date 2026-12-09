@@ -75,6 +75,17 @@ The seven rules that follow:
 
 Newest first. Each entry is the owner's decision unless it says otherwise.
 
+### 9 December 2026: open questions are weighed at the end of each ingest
+
+After the first AI-research domain was finished, a scan of its 68 open questions found 11 partly answered elsewhere in the library, mostly in other topics, and nobody had noticed. The process opened questions reliably and closed them only by luck. The owner reads the questions to choose his next ingest, and he holds that the seed of a great hypothesis is asking the best question, so he wants this done well and cheaply. A second model designed it, measured it against the 11, and the owner decided:
+
+- **The closing integration of an ingest weighs the questions.** For a one-source ingest that is the check before its commit. Connect stays as it is, blind to other topics: asking a question is worth it even when part of the answer already exists, because it shows where the edges are. The fresh reader is not the place.
+- **The engine finds what to look at, and the agent judges.** The engine stores nothing per question and lists pairs of a question and a page that might now answer part of it. The agent leaves, narrows or closes each.
+- **Narrow by default.** A question is closed only when a page answers it, with a citation, for the case it asks about, on the evidence its own last clause says would settle it. A narrowed question is asked again, not lengthened.
+- **The agent closes, and the report names each closure** with the page that answers it, so the owner can overrule it. A commit records each question it removes.
+- **"Near" reaches the whole library.** A question written in its domain's words can be answered from another.
+- **No questions file and no one-off pass over older questions.** The list is printed on request, and the next big ingest's closing pass weighs the questions its evidence lands near.
+
 ### 8 December 2026: a picture that came as its own file can be kept
 
 An ingest of a written source with a folder of charts beside it found that the library could show a picture only when it came from a PDF or a video, and planned to bundle the charts into a PDF to get them in. The owner asked why the limit was there and said it seemed silly. It was a gap and not a choice: keeping an exhibit was built for the two kinds of source that had pictures at the time. He said to close it.

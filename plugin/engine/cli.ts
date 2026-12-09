@@ -15,6 +15,8 @@ import { MOVE_USAGE, moveThings } from './move.ts';
 import type { MoveRequest } from './move.ts';
 import { runTool, TOOLS, withLock } from './tools.ts';
 import { readText } from './util.ts';
+import { loadLibrary } from './library.ts';
+import { listQuestions, weighQuestions } from './questions.ts';
 
 function parse(argv: string[]): { positional: string[]; flags: Record<string, string | boolean> } {
   const positional: string[] = [];
@@ -54,6 +56,10 @@ const HELP = `Know Fu command line. Commands:
   move <from> <to> [<from> <to> …]    move or rename a note, a principle (domain/topic#id) or a topic as one change, with every link, pin and
                                       "principles" entry kept (--dry-run, --create, --fold, --plan <file>, --commit "message" or
                                       --commit-file <file>; "move" alone explains)
+  questions [scope]                   every open question in a topic, a domain or the whole library, with the principles each names
+  questions --weigh [scope]           the open questions to weigh at the end of an ingest, each with the pages that might now answer part
+                                      of it (--since <commit>: the commit before the ingest began, default the work not yet committed;
+                                      --only "path; path": just this session's pages)
   migrate                             move a library from before 0.12 to principle files and notes (--dry-run)`;
 
 async function main() {
@@ -136,8 +142,22 @@ async function main() {
         sources: flags.sources === true ? true : undefined,
       });
     }
+    case 'questions': {
+      // A shell command and not a tool, as move is: a tool's description is in context for every chat.
+      const config = loadConfig();
+      const lib = loadLibrary(config.library);
+      // "--weigh ai-agents" reads the scope as the flag's value, so either place is taken.
+      const scope = positional[0] ?? (typeof flags.weigh === 'string' ? flags.weigh : undefined);
+      const only = text('only')
+        ?.split(';')
+        .map(a => a.trim())
+        .filter(Boolean);
+      // Weighing brings the vectors up to date, a file every check writes too, so it takes the library's lock.
+      console.log(flags.weigh !== undefined ? await withLock(config, 'weighing open questions', () => weighQuestions(lib, config, { since: text('since'), scope, only })) : listQuestions(lib, scope));
+      return;
+    }
     case 'inbox':
-      return out('kf_inbox', { title: text('title'), body: text('body'), topic: text('topic') });
+      return out('kf_inbox',{ title: text('title'), body: text('body'), topic: text('topic') });
     case 'pin':
       return out('kf_pin', { topic: positional[0], project: text('project'), remove: flags.remove === true });
     case 'move': {

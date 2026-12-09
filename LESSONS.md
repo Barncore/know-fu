@@ -2,6 +2,14 @@
 
 Things this project learned the hard way, newest first. Each one says what happened and what to do differently.
 
+## 2026-12-09 - A date in the frontmatter says when a thing was filed, not when it arrived
+
+The first design for checking open questions asked whether a page cited a source "added" after the question was written. Measured, it missed: in a long ingest every source is registered up front, and its evidence lands on the pages days later, so the sources that partly answered three stale questions all carried the same `added` day as the questions themselves, with no time of day to order them. The test that worked read each page as it stood at the question's commit and as it stands now. When a signal depends on "when", check which event the date records before building on it; git can usually say when the thing itself changed.
+
+## 2026-12-09 - Measure the output a reader will be handed, not the mock
+
+A mock of the weigh list printed page titles and came to about 19,000 tokens for a whole domain. The built list printed each page's summary as well, which looked more useful, and came to 36,000. The replay then showed titles were enough to pick the true pairs out. Measure the real output at its real size before calling a step cheap, and add a field only when a reader shows it needs it.
+
 ## 2026-12-08 - Try a new input on the owner's real files before trusting a fixture
 
 Keeping a picture from its own file passed its test on a hand-built PNG and a stand-in WebP. The first run on the owner's real charts refused 20 of 25: they were named `.webp` and were PNG or JPEG inside, and the code checked each file's bytes against its extension. A fixture is made by someone who knows what the code expects, so it carries the same assumption the code does. For anything that takes files from outside, run it on the real set before writing the change log, and when a name and the bytes disagree, believe the bytes.

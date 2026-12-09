@@ -1,6 +1,6 @@
 # Ingesting a source
 
-Contents: what an ingest produces · what the library is for · what is worth keeping · extract and attach · weighing the logic · principles · notes · the stages · the second source and after · a long source over several sessions · reading a long source with readers · figures, tables and video · checking with a fresh reader · the report.
+Contents: what an ingest produces · what the library is for · what is worth keeping · extract and attach · weighing the logic · principles · notes · the stages · the second source and after · open questions against new evidence · a long source over several sessions · reading a long source with readers · figures, tables and video · checking with a fresh reader · the report.
 
 ## What an ingest produces
 
@@ -151,7 +151,7 @@ The order matters, because each stage is what makes the next one possible.
    The checker tests a quotation's words, not what they mean where they stand. When a quotation carries a rate, a limit, a permission or an always or never, read the lines around it and carry into the same sentence any condition, audience or contrary line beside it. "You can pull the bung at 900°" reads as a general permission until you see the next line, "on gas, that is; never on a wood kiln". (Invented, to show the shape.)
 5. **Connect.** Look across what you wrote and what the library already held. Which new principle depends on, qualifies or conflicts with another, in this topic or any other? Is a mechanism you just wrote down already in another field's topic under other words? Add those under `## Connections` with the reason. Then revise the topic page: the frame if the source changed how the subject hangs together, the tensions, the decision map, the vocabulary. Put what the source leaves unanswered, or names as unsolved, under Open questions, and what the library itself can't yet answer about a principle. Say for each which principle it bears on and what kind of source or test would settle it: the owner reads this list to choose what to ingest next. Last, read the domain page, `DOMAIN.md`, which says what the domain covers and what holds across its topics, and revise whatever this source made out of date: its summary heads the domain in `kf_brief`, which sends readers on to the page, and nothing flags either when it falls behind.
 6. **Check with a fresh reader** (below).
-7. **Check and commit.** Fill in "About" and "What it changed" in `source.md`, set `status: compiled`, delete `plan.md` and any reading notes. Run `kf_check` until there are no errors, reading each warning and either fixing it or deciding it stands. Then `kf_check` with `commit: "ingest: <title>"`.
+7. **Check and commit.** Fill in "About" and "What it changed" in `source.md`, set `status: compiled`, delete `plan.md` and any reading notes. Run `kf_check` until there are no errors, reading each warning and either fixing it or deciding it stands. When its "open questions" line appears, weigh them before the commit ("Open questions against new evidence", below), or in a long ingest, in its last span. Then `kf_check` with `commit: "ingest: <title>"`.
 8. **Report** to the owner (below).
 
 ## The second source and after
@@ -163,6 +163,22 @@ This is where the library gets smarter and not just bigger, and it is the case "
 - A second source that states what the first only implied changes that first entry's weight, and one that shows where a principle fails gives it a real "Breaks when" in place of an inferred one. When another source of the same `family` lands on a principle or a note, check each line there that says the teacher leaves something out: the new source may be where they say it.
 - In "What it changed" on the new source's page, name which principles are new, which were strengthened, sharpened, qualified or disputed, and which notes are new or revised. Names and verdicts only: the content lives in the principle files and notes.
 
+## Open questions against new evidence
+
+A question written at Connect is asked with one source in view, and part of its answer may already sit in another topic, or arrive with a later source. Asking is still worth it: a question shows where the edges are. What keeps the list true is a look at the end of each ingest, so the owner, who reads the questions to choose what to ingest next, isn't sent after a gap that is already partly filled.
+
+Once per ingest, before its last commit, run `node <plugin>/engine/cli.ts questions --weigh`. Its default is the work not yet committed. Give `--since` the commit from before the ingest began when it ran over several commits, and `--only` your own folders when another session is working in the library. It lists pairs: a question, and a page that might now answer part of it, because the principle the question names gained a source, because a page near it in meaning is new or gained one, or because the question is new and gets one look at its nearest pages. A line under a pair gives the opening of what the new source brought, which is often enough to rule the pair out without opening the page. A whole domain's list runs to tens of thousands of characters, so send it to a file and read it in parts. Most pairs share a subject and answer nothing. For each, do one of three things:
+
+- **Leave it.** The two bear on each other without answering, and the question stands. If the link between them is worth having, add it as Connect would.
+- **Narrow it.** Ask it again for the part still open, about as long as before: one clause says what is now known and links where it lives, and the last says what would settle the rest. Rewrite the question; don't pile the finding on top of the old wording.
+- **Close it.** Remove it, once the answer is written where knowledge lives: an evidence entry, a sharper "Breaks when", a note.
+
+Close a question only when a page states the answer with a citation, for the case the question asks about, on the kind of evidence its last clause says would settle it. Anything less narrows it. A test: read the question to someone who knows only the page you would cite. If they could still ask it, what they would ask is the narrowed question. An answer is most often partial because its evidence is about something else (another model, market or timeframe), measures something next to what was asked, or can't separate the cause the question is about. Your own inference never closes a question that asks for a source or a test. A question you find was answered in part by evidence already on the page when it was asked is weighed the same way.
+
+An invented example. "Does a ten minute hold keep the ash runs? Bears on [[#heat-work-matures-ware]]. A source that reports hold times against surface results would settle it." A new source reports one firing in which it did. Narrowed: "Does a ten minute hold keep the ash runs across firings? Bears on [[#heat-work-matures-ware]]. It did in one firing [KLT p.4]. Hold times against surface results over several firings would settle it."
+
+The commit names each question it removes. Name in the report what this ingest narrowed and closed.
+
 ## A long source over several sessions
 
 A book doesn't have to go in at once. Ingest a span of chapters, commit, and come back for the next span.
@@ -170,7 +186,7 @@ A book doesn't have to go in at once. Ingest a span of chapters, commit, and com
 - The map covers what has been read, and grows by one heading per stretch. `kf_check` lists the pages no map entry covers yet.
 - `status` stays `registered` until the map covers the whole source. Only then write "About" (it is a judgment of the whole source) and set `status: compiled`.
 - Each span runs every stage from Plan to Check and commit, so the library is consistent after each one.
-- In the last span, or with the last lesson of a course registered a lesson at a time, run Connect and "The second source and after" a second time before the commit, for everything the source or course wrote or added to. Each span's pass looked out from that span's pages alone, so only now can you see what the whole says that no span did, and which older principles it bears on that no span landed on.
+- In the last span, or with the last lesson of a course registered a lesson at a time, run Connect and "The second source and after" a second time before the commit, for everything the source or course wrote or added to. Each span's pass looked out from that span's pages alone, so only now can you see what the whole says that no span did, and which older principles it bears on that no span landed on. Weigh the open questions then too, once for the whole ingest, with `--since` the commit from before its first span; earlier spans leave them.
 - "What it changed" gets a short paragraph per span.
 - Say at the top of the topic page that it rests on part of a source, and remove the line when it no longer does. Principles that the unread chapters may overturn are worth an entry under Open questions.
 
@@ -224,5 +240,6 @@ Tell the owner, briefly:
 - which notes were written and revised, by name
 - which pictures you showed, or why none when the source had figures or kept frames
 - what the source leaves open, and what to read next to close it
+- which open questions this ingest narrowed, and which it closed, each closed one with the page that answers it
 - what the fresh reader found and what you changed because of it
 - anything you could not read or verify

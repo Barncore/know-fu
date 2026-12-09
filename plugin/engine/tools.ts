@@ -12,6 +12,7 @@ import { formatFrontmatter, asText } from './frontmatter.ts';
 import { loadLibrary, topicByPath } from './library.ts';
 import { brief, connect, read, recall } from './recall.ts';
 import { syncIndex } from './search.ts';
+import { questionChanges, questionNotice } from './questions.ts';
 import { abandonSource, embedLine, findSource, finishSource, keepExhibit, prepareSource, relinkSources } from './sources.ts';
 import { exists, fail, readJson, samePath, slugify, today, writeText } from './util.ts';
 
@@ -418,8 +419,17 @@ export const TOOLS: Tool[] = [
       const work = async () => {
         const report = checkLibrary(config.library, { fix: home });
         let embedded = '';
+        let questions = '';
         if (home) {
           const lib = loadLibrary(config.library);
+          // Read without the network: what this change does to open questions, so the step that weighs them
+          // isn't forgotten after a compaction drops the guide. Only what the change itself wrote is asked about.
+          try {
+            const notice = questionNotice(lib, only);
+            if (notice.line) questions = `\n${notice.line}`;
+            for (const q of notice.unlinked)
+              report.warnings.push({ level: 'warn', code: 'question', file: q.file, message: `the open question "${q.text.length > 90 ? q.text.slice(0, 87) + '…' : q.text}" names no principle or note. Say which it bears on with a link, so new evidence there brings it back to be weighed.` });
+          } catch {}
           syncIndex(lib);
           try {
             const synced = await syncVectors(lib, config);
@@ -428,7 +438,7 @@ export const TOOLS: Tool[] = [
             embedded = `\n- semantic search: not updated (${error.message})`;
           }
         }
-        let text = formatReport(report, { warnings: args.warnings !== false, sources: args.sources === true }) + embedded;
+        let text = formatReport(report, { warnings: args.warnings !== false, sources: args.sources === true }) + embedded + questions;
         if (!args.commit) return { text };
         // A commit that names its files answers for those files. What another session is still writing can't stop it.
         const stopping = only ? report.errors.filter(e => only.some(o => e.file === o || e.file.startsWith(o + '/'))) : report.errors;
@@ -438,8 +448,15 @@ export const TOOLS: Tool[] = [
             : '\n\nNot committed: fix the errors first. If every one is in a page another session is still writing, commit your own pages alone: kf_check with commit and only, the files or folders that are yours.';
           return { text };
         }
-        const result = commitLibrary(config.library, String(args.commit), only);
+        // A closed question leaves the page, so the commit that removes it says so, by its opening words.
+        let changes = '';
+        try {
+          changes = questionChanges(loadLibrary(config.library), only);
+        } catch {}
+        const message = String(args.commit).trimEnd();
+        const result = commitLibrary(config.library, changes ? `${message}\n\n${changes}` : message, only);
         text += `\n\n${result}.`;
+        if (changes && result.startsWith('committed')) text += `\n${changes}`;
         if (only && result.startsWith('committed')) {
           const left = spawnSync('git', ['status', '--porcelain'], { cwd: config.library, encoding: 'utf8' }).stdout.split('\n').filter(Boolean).length;
           const elsewhere = report.errors.length;

@@ -65,6 +65,7 @@ The engine does what an agent is bad at or shouldn't spend tokens on. It never c
 | Library model | `engine/library.ts`, `frontmatter.ts` | Reads the folder into memory: topics with their principles, notes with their links and citations, sources with their units and maps |
 | Checker | `engine/check.ts` | Frontmatter, links, citations, quoted words against the source text (in a recording, against the sentence the citation names, give or take one), principles and their evidence entries, source maps and sizes. Writes the derived parts: the list of principles on each topic page, the list of notes in each principle file, `INDEX.md`. Commits to git |
 | Moving | `engine/move.ts` | Moves and renames notes, principles and topics as one change. Rewrites every reference, proves that each still reaches what it reached, and lists the hand-written text that may now be on the wrong page. From a shell only |
+| Open questions | `engine/questions.ts` | Reads every open question from the topic pages, and lists the pages that might now answer part of each for the agent to weigh. Tells a check what a change does to the questions, and a commit which it removed. From a shell only |
 | Migration | `engine/migrate.ts` | Moves a library from before 0.12 to principle files and notes, leaving what needs a reader's judgment as TODO |
 | Search | `engine/search.ts`, `embed.ts` | A SQLite full-text index under `.knowfu/`, rebuilt a file at a time when a file changes. Optionally, vectors for the compiled layer |
 | Reading | `engine/recall.ts` | `brief`, `recall`, `read`, `connect` |
@@ -115,6 +116,14 @@ The change is built in a copy of the library's Markdown under the system's temp 
 It is a shell command and not a tenth tool. A tool's description loads into every session that opens Know Fu, and a move runs a few times a month, from the home session, which has a shell because it edits the files. `new` and `migrate` are reached the same way.
 
 What it can't do is judge. Words in a Frame, a Tensions line or a domain page were written about a thing in one place, and only a reader can say whether they belong there still. So its output ends with those places, by file and line.
+
+### Open questions: the engine finds what to look at, the reader decides
+
+A question is written at Connect with one source in view, and the evidence that answers part of it usually arrives later, often in another topic. On the first domain checked by hand, 11 of 68 questions had been partly answered elsewhere and nobody had noticed. Whether a page answers a question is a judgment. Which pages are worth reading against which question is not, so `cli.ts questions --weigh` works that out, once per ingest, at its end.
+
+It stores nothing per question. A question is a bullet under "## Open questions"; git blame says when its line was written; the principle it names says what it bears on. A pair is listed when that principle has gained a source since the ingest began (or since the question was written, if later), when one of the question's 8 nearest pages by meaning is new or has gained a source in that time, or when the question itself is new, which earns its nearest pages one look. "Gained a source" is read from the page then and now, because a source's `added` date is when it was registered, and in a long ingest the evidence lands days later. The list is bounded by what is new and never by a similarity score: on the hand-found set, no score separated "answers part of it" from "is about the same thing". Replayed on that domain it showed 10 of the 11 with a page that answered part, in about 24,000 tokens for a whole new domain, and a lesson-sized ingest's list is a few lines.
+
+A check reads none of this from the network. It says how many questions name a principle the change gave evidence to and how many the change wrote, and asks which principle a new question with no link bears on. A commit's body records how many questions it added, reworded and removed, and each removed one by its opening words, so a closed question stays in the history.
 
 ### Why there is no graph database
 

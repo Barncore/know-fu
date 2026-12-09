@@ -94,9 +94,8 @@ function entries(lib: Library, e: Embedder): Entry[] {
 
 const storeFile = (lib: Library) => path.join(lib.root, '.knowfu', 'vectors.jsonl');
 
-function loadStore(lib: Library): Map<string, Float32Array> {
+function loadStore(lib: Library, file = storeFile(lib)): Map<string, Float32Array> {
   const vectors = new Map<string, Float32Array>();
-  const file = storeFile(lib);
   if (!exists(file)) return vectors;
   for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
     if (!line.trim()) continue;
@@ -129,6 +128,46 @@ export async function syncVectors(lib: Library, config: Config, fetcher?: typeof
     fs.writeFileSync(storeFile(lib), lines.join('\n') + '\n');
   }
   return { embedded: missing.length, total: wanted.length };
+}
+
+const encode = (v: Float32Array) => Buffer.from(v.buffer, v.byteOffset, v.byteLength).toString('base64');
+
+/**
+ * For each text, the principles and notes nearest to it in meaning, best first, `limit` of them. Null when no
+ * embedder is configured. The pages are synced first, so a page written a minute ago is among them. The texts'
+ * own vectors are kept in a file of their own under .knowfu/, so a text that hasn't changed is embedded once.
+ */
+export async function nearestPages(lib: Library, config: Config, texts: string[], limit: number, fetcher?: typeof fetch): Promise<{ ref: string; sim: number }[][] | null> {
+  const e = embedderOf(config);
+  if (!e) return null;
+  await syncVectors(lib, config, fetcher);
+  const store = loadStore(lib);
+  const pages = entries(lib, e).filter(entry => entry.tier !== 'topic' && store.has(entry.hash));
+  const file = path.join(lib.root, '.knowfu', 'question-vectors.jsonl');
+  const asked = loadStore(lib, file);
+  const hashes = texts.map(t => sha(`${e.base_url}|${e.model}|${e.dimensions ?? 'full'}|${t}`));
+  const missing = [...new Set(hashes.filter(h => !asked.has(h)))];
+  if (missing.length) {
+    const vectors = await embedTexts(e, missing.map(h => texts[hashes.indexOf(h)]), { fetcher });
+    missing.forEach((h, i) => asked.set(h, vectors[i]));
+  }
+  const keep = [...new Set(hashes)];
+  if (missing.length || asked.size !== keep.length) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, keep.map(h => JSON.stringify({ h, v: encode(asked.get(h)!) })).join('\n') + '\n');
+  }
+  return hashes.map(h => {
+    const q = asked.get(h)!;
+    return pages
+      .map(page => {
+        const vector = store.get(page.hash)!;
+        let dot = 0;
+        for (let i = 0, n = Math.min(q.length, vector.length); i < n; i++) dot += q[i] * vector[i];
+        return { ref: page.ref, sim: dot };
+      })
+      .sort((a, b) => b.sim - a.sim)
+      .slice(0, limit);
+  });
 }
 
 /**

@@ -799,7 +799,8 @@ test("a commit message keeps its first line for the log, and the lines after it 
     assert.match(log, /^- \d{4}-\d{2}-\d{2} ingest: the handbook$/m);
     assert.doesNotMatch(log, /What changed and why/);
     assert.equal(git('log', '-1', '--format=%s').trim(), 'ingest: the handbook');
-    assert.equal(git('log', '-1', '--format=%b').trim(), 'What changed and why, in a paragraph.\n\nAnd a second paragraph.');
+    // The fixture's topic page asks its first open question in this commit, and the body records it after the message.
+    assert.equal(git('log', '-1', '--format=%b').trim(), 'What changed and why, in a paragraph.\n\nAnd a second paragraph.\n\nOpen questions: 1 added.');
     // From a shell the message can come from a file, which spares quoting several lines.
     await runTool('kf_inbox', { title: 'A note', body: 'So there is something to commit.' });
     const message = write(fx.dir, 'message.txt', 'inbox: a note saved\n\nSaid at more length here.\n');
