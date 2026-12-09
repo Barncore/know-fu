@@ -6,6 +6,15 @@ Entries before 0.6.0 describe the earlier engine, and the files and tools they n
 
 ## Unreleased
 
+### 2026-12-10 - A run report for measuring an ingest (developer tool, no release)
+
+Why: a scan of the December ingests measured where the spend went and why steps were dropped, with four throwaway scripts over the session transcripts. The plan built from it (subagent role files, a read-only check, batch commands, run cards) names a measure for each change, so the measure has to be a command that the next ingest can be run through.
+
+- **`scripts/run-report.mjs <session id>`** reads one Claude Code session's transcript and its subagents' and prints: weighted spend for the lead and the subagents, by kind of token and by subagent role; turns, start context and peak context; calls by tool with the spend riding on the turns that made them; compactions and whether a guide, brief, role file or run file was reread, whole or in part, before the next write; scripts the subagents wrote; stop messages and idle gaps. `--json` prints the measurements. It reads and writes nothing else. A developer's tool, outside `plugin/`: no agent sees its numbers during an ingest, because a number that describes the work becomes a number to hit.
+- Checked against the scan on the owner's machine: for four sessions it gives the same turns, output, cache reads, peak context, compaction counts, subagent share of spend (73%, 89%, 71%, 49%), role split, and rereads after compaction (lead 1 of 9, 11 of 11, 2 of 17, 1 of 2; subagents 3 of 29, 18 of 53, 2 of 48, 0 of 4). Idle time on the largest run: 36.6 hours not chosen by the owner, against 36.5 counted by hand.
+- Not tested: Codex sessions (it reads Claude Code transcripts only), or any system but Windows.
+- Documentation impact: `AGENTS.md`'s table of the repository.
+
 ### 2026-12-10 - 0.18.0: open questions are weighed against new evidence at the end of each ingest
 
 Why: when the first AI-research domain was finished, a scan of its 68 open questions found 11 partly answered elsewhere, mostly in other topics, and at least four made stale by the run's own passes. The ingest opened questions reliably and closed them only when someone happened to notice, while the owner reads the questions to choose what to ingest next. He decided that the closing integration of an ingest weighs them, that the engine finds what to look at and the agent judges, and that it has to stay cheap. A second model designed it and measured it against the 11 before anything was built. The decisions are in the north star under 9 December.

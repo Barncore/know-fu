@@ -11,7 +11,7 @@ Start with `docs/NORTH_STAR.md` before you change the architecture, ingestion or
 | `plugin/skills/know-fu/` | `SKILL.md` and the four guides an agent follows: `ingest.md`, `video.md`, `format.md`, `use.md` |
 | `plugin/scripts/` | `launch.mjs` (starts the MCP server), `gate.mjs` (deliberate use), `session.mjs` (pinned topics) |
 | `test/` | Tests, with an invented fixture library built in a temp folder |
-| `scripts/` | `install-codex.mjs`, `check-release.mjs` |
+| `scripts/` | `install-codex.mjs`, `check-release.mjs`, and `run-report.mjs`, which measures one Claude Code session's spend, compactions and rereads from its transcripts |
 | `docs/` | Intent and the rebuild record |
 
 The owner's library is never in this repository. It is a separate folder named in `~/.know-fu/config.json`.
