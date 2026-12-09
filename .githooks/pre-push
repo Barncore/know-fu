@@ -1,0 +1,4 @@
+#!/bin/sh
+# Refuses a push carrying a commit (its message or the files it changed), a tag name or a tag annotation that
+# names a source the owner ingested and hasn't marked public. Git passes the refs on stdin.
+exec node "$(dirname "$0")/../scripts/private-names.mjs" --push

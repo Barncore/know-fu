@@ -2,6 +2,7 @@
 /*
 !/.gitignore
 !/.gitattributes
+!/.githooks/
 !/AGENTS.md
 !/README.md
 !/LICENSE

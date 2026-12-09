@@ -1,6 +1,6 @@
 {
   "name": "know-fu",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -11,6 +11,8 @@
   "scripts": {
     "test": "node --test test/*.test.ts",
     "kf": "node plugin/engine/cli.ts",
-    "check:release": "node scripts/check-release.mjs"
+    "check:release": "node scripts/check-release.mjs",
+    "hooks": "git config core.hooksPath .githooks",
+    "prepare": "git config core.hooksPath .githooks"
   }
 }

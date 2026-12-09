@@ -2,9 +2,13 @@
 
 Things this project learned the hard way, newest first. Each one says what happened and what to do differently.
 
+## 2026-12-10 - Derive a deny list from the data, and check where the data leaves
+
+The first fix for names in this repository was a hand-kept list of the owner's sources, read by the release check. A scan of the whole history with a list built from the library's own sources found names the hand list's story had missed: test-fixture keys from 0.17, a commit message, and a release check that never looked at commit messages or tags at all. A hand list goes stale at the next ingest, and a release check runs only when someone releases. So the list is built from the library on every run (every source private unless marked public), and git hooks run it where text leaves: each commit, each message, each push, tags included. A commit made with `--no-verify` is still caught at the push. One regex of a thousand phrases took minutes over the history; a substring search per line takes eleven seconds.
+
 ## 2026-12-10 - A release check that knows only paths lets a name through
 
-`AGENTS.md` keeps anything naming a source the owner ingested out of this public repository. Two releases shipped such names anyway, in change-log measurements, role-file examples and engine comments, because the agent writing them had the library's sources in its head and the release check looked only for private paths and credentials. A rule nothing checks is kept only as long as someone remembers it. The names now live in a list outside the repository that the check reads; add a source's name and key there when it is ingested.
+`AGENTS.md` keeps anything naming a source the owner ingested out of this public repository. Two releases shipped such names anyway, in change-log measurements, role-file examples and engine comments, because the agent writing them had the library's sources in its head and the release check looked only for private paths and credentials. A rule nothing checks is kept only as long as someone remembers it. The names now live outside the repository, built from the library itself (the entry above).
 
 ## 2026-12-10 - Check the story a plan tells about a script before replaying it
 

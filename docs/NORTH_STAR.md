@@ -75,6 +75,16 @@ The seven rules that follow:
 
 Newest first. Each entry is the owner's decision unless it says otherwise.
 
+### 10 December 2026: no ingested source is ever named in this repository (0.21.1)
+
+The owner, on the names 0.19.0 and 0.20.0 had shipped: "Definitely remove the course names [...] Make sure things like this don't ever happen again." And on which sources may be named: "Public sources are fine."
+
+- **The history was rewritten,** every commit and tag, so no name or key of a source he ingested is reachable from any branch or tag. The early commits that held none keep their ids.
+- **Deny by default.** Every source in the library counts as private unless a list outside the repository marks it public. The names come from the library's own sources each time, so a new ingest is covered the moment it is registered.
+- **Checked before anything leaves the machine:** git hooks on every commit, commit message and push, tag annotations included, and the release check refuses while the hooks are off.
+- **A fresh reader's report comes back as its reply,** and Job 1 is sent alone, so its answers are in hand before any source is opened. His answer ("Sure") to whether the role should hand findings back as text by design.
+- Claude's call: the receipt became the order of the dispatch rather than a line the agent writes about itself, because a file named to slip past the host's rule on report files would undo what that rule is for.
+
 ### 10 December 2026: one call where agents wrote loops (0.21.0)
 
 The third phase of the plan approved this day, released on the owner's word ("Then do the same for 0.21.0").

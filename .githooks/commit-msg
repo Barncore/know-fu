@@ -1,0 +1,3 @@
+#!/bin/sh
+# Refuses a commit message that names a source the owner ingested and hasn't marked public.
+exec node "$(dirname "$0")/../scripts/private-names.mjs" --message "$1"
