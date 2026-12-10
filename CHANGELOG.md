@@ -6,6 +6,20 @@ Entries before 0.6.0 describe the earlier engine, and the files and tools they n
 
 ## Unreleased
 
+### 2026-12-10 - 0.22.0: the reader of a study writes its case note
+
+Why: the stage-of-origin study of December's research ingest sorted 246 findings from 11 fresh-reader checks by the stage where each error entered. 87 of the 108 facts the checkers found missing had never reached the reading notes, and a third of those were the rest of a table the notes quoted one cell of. In a sample re-sorted blind, 12 of 13 such facts sat on a page a writer had cited for something else: the writer opened the paper only where the notes pointed. The reader is the one agent that read the study whole, so it now writes the study's specifics once, where nothing has to survive a handoff.
+
+- **Reader** (`references/roles/reader.md`, the `kf-reader` agent): when its dispatch names a case note (or a reference note, for a study that is mainly a table of results), the reader writes it at the staging path given, with the setup, every result with its arm and condition, whole tables where a result is one cell of one, the authors' limits, and what the study says it didn't test. Its reading notes for that study keep only Argues, Principle candidates, Gaps and Links. Tables count toward the note's size and win over the size warning; the reader says where the note would split and the lead decides. Its `kf_check` covers both files, and the hand-back names the case note, its size and the parts of tables left out.
+- **Only case and reference notes.** Any other kind of note written from one source follows that source's order and becomes a retelling, so readers write no other notes.
+- **Writer** (`references/roles/writer.md`, the `kf-writer` agent): case notes are read-only to it unless the plan gives one; its job is what one study can't give, the principles that hold across studies and the notes that compare them. It cites the studies' places itself and reports a case note that looks wrong against its source under For the lead.
+- **Ingest guide** (`references/ingest.md`): in "A collection of sources with many writers", a new first rule gives each reader its study's case note with the reasons above; the plan places the case notes, says which principles rest on each, and the lead adds each note's `principles` and Connections once the ids are fixed. Stage 3 and "Reading a long source with readers" say the same.
+- What it doesn't take from the same study: a list of tables and figures a reader skipped (no reader recorded a skip in December, so a list would have been empty), and dropping the notes' word cap (blocks over the cap had more findings, not fewer).
+- Tested on a real paper: a fresh Opus agent given only the dispatch and the guides read a 26-page retrieval study in a copy of the library and wrote a 4,641-word case note with 18 of its 22 tables whole. The six facts December's checker found missing at the reader stage for that paper are all in it, and so is a seventh, the encoders' families, which the library had wrong. Its friction report led to the size and appendix lines above.
+- Not tested: a writer working from case notes; a full ingest with the new split; a source that isn't a study.
+- Tests: 97 pass; nothing in the engine changed.
+- Documentation impact: `references/roles/reader.md`, `references/roles/writer.md`, `references/ingest.md`, `docs/NORTH_STAR.md`.
+
 ### 2026-12-10 - 0.21.1: no ingested source can be named here again, and a fresh reader's report comes back as its reply
 
 Why: 0.21.0 took the owner's course names out of the files, but they stayed in the history of earlier releases, and its new guard read a hand-kept list that would go stale at the next ingest and that ran only at release, never on a commit message or a tag. A scan of every commit with a list built from the library found names back to 0.17's test fixtures and in one commit message. And Claude Code refuses a subagent's write to a file named `report.md` or `findings.md`, so a fresh reader told to write its report there lost the receipt that proved Job 1 was blind.

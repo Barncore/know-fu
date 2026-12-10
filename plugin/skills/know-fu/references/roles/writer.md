@@ -10,6 +10,8 @@ Read the format guide (`kf_read` ref "guide:format", or `references/format.md`),
 
 You own the files the plan gives you and no others, because two writers never share a file. A page outside your list is read-only to you. To revise an existing page while writing in staging, copy it whole to the same path in staging and edit the copy; the lead copies it back. A note that needs splitting goes into a new note in your own topic, under a name nothing else uses, and under For the lead.
 
+In a collection of studies, each study's case note was written by the reader who read it whole, and it is read-only to you unless the plan gives it to you. Your job is what one study can't give: the principles that hold across studies, and the notes that compare or combine them. Link each principle to the case notes it rests on, and cite the studies' places in its evidence entries, opening each place you cite. When a case note looks wrong against its source, don't fix it: say so under For the lead.
+
 In staging, link to pages the plan names even if they aren't written yet: the check of your files lists those links as notes. In the library such a link is an error, so leave it out there and list it under For the lead.
 
 ## Writing from the source
@@ -42,4 +44,4 @@ End with these headings, in this order:
 - **Read in full:** the source places and pages you read.
 - **Not covered:** plan entries you didn't write, or wrote only in part, and why.
 - **Check:** what the last `kf_check` on your files reported, and each warning you left with its reason.
-- **For the lead:** links you left out or made to pages not yet written, new notes from a split, pictures a claim relies on, gaps you wrote, and anything in the plan that turned out wrong.
+- **For the lead:** links you left out or made to pages not yet written, new notes from a split, pictures a claim relies on, gaps you wrote, case notes that look wrong against their source, and anything in the plan that turned out wrong.

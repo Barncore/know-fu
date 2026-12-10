@@ -12,7 +12,7 @@ const READ_TOOLS = ['kf_read', 'kf_recall', 'kf_brief', 'kf_check'].map(t => `mc
 const TOOLS = ['Read', 'Grep', 'Glob', 'Bash', 'Write', 'Edit', ...READ_TOOLS].join(', ');
 
 export const AGENTS = [
-  { name: 'kf-reader', role: 'reader.md', description: 'Reads one stretch of a source for a Know Fu ingest and writes reading notes the lead plans from. Dispatched by the lead of an ingest in the library\'s home session, with a dispatch file naming the stretch and the notes file.' },
+  { name: 'kf-reader', role: 'reader.md', description: 'Reads one stretch of a source for a Know Fu ingest and writes reading notes the lead plans from, and for a study its case note. Dispatched by the lead of an ingest in the library\'s home session, with a dispatch file naming the stretch and the notes file.' },
   { name: 'kf-writer', role: 'writer.md', description: 'Writes the principle files and notes a Know Fu ingest\'s plan gives it, from the source and the reading notes. Dispatched by the lead of an ingest, with a dispatch file naming its plan entries and where to write.' },
   { name: 'kf-checker', role: 'fresh-reader.md', description: 'Checks what a Know Fu ingest wrote as a reader who wasn\'t there: decides cases from the compiled pages blind, then compares the pages with their sources. Dispatched by the lead before a commit, with a dispatch file naming the pages, sources and cases.' },
 ];

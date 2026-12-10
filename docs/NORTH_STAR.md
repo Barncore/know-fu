@@ -75,6 +75,15 @@ The seven rules that follow:
 
 Newest first. Each entry is the owner's decision unless it says otherwise.
 
+### 10 December 2026: the reader of a study writes its case note (0.22.0)
+
+The owner, on the stage-of-origin results: "Yes, bulid it."
+
+- **In a collection of studies, the reader who read a study whole writes its case note** (or a reference note, for a study that is mainly a table), beside its reading notes. In the research ingest, 87 of 108 facts the checkers found missing never reached the reading notes, and in a blind sample 12 of 13 sat on a page a writer had cited for something else.
+- **Only case and reference notes.** Any other kind of note written from one source follows that source's order and becomes a retelling.
+- **Writers write what one study can't give:** principles across studies and the notes that compare them. A case note is read-only to them.
+- Not taken from the same results: a list of skipped tables and figures (they were a third of the misses, and no reader recorded a skip) and dropping the notes' word cap (blocks over the cap had more misses, not fewer).
+
 ### 10 December 2026: no ingested source is ever named in this repository (0.21.1)
 
 The owner, on the names 0.19.0 and 0.20.0 had shipped: "Definitely remove the course names [...] Make sure things like this don't ever happen again." And on which sources may be named: "Public sources are fine."
