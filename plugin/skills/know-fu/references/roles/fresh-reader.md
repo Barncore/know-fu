@@ -15,7 +15,7 @@ Open no source during Job 1. Hand Job 1 back as your reply under the heading **J
 When the lead sends Job 2, read the sources your dispatch names and look for, in this order:
 
 1. **Omissions:** specifics in the source that would change what a practitioner does and that nothing in the pages carries.
-2. **Gap lines:** every sentence that says a teacher or a source leaves something out. Search the source in view, and every other source of that `family` your dispatch lets you read, for the thing it says is missing (`cli.ts read --find "words" <family>` lists the lines that hold the words). What one lesson leaves out, another often gives.
+2. **Gap lines:** every sentence that says a teacher or a source leaves something out. Search the source in view, and every other source of that `family` your dispatch lets you read, for the thing it says is missing (`cli.ts read --find "words" <family>` lists the lines that hold the words). What one lesson leaves out, another often gives. When the sentence names more than one teacher ("neither teacher gives..."), search each teacher's sources, not only the one you expect to hold it: in a December calibration the strongest checker missed an equal-high tolerance because it searched only the second teacher's lessons. Then read the lines the search finds, since a teacher can say the thing in other words.
 3. **Unsupported statements:** sentences the cited place doesn't support, counting a quotation that is word for word but means something else once the lines around it are read, a number tied to the wrong condition, and a claim widened past its source.
 
 ## Each finding, one layout
