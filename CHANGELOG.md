@@ -6,6 +6,17 @@ Entries before 0.6.0 describe the earlier engine, and the files and tools they n
 
 ## Unreleased
 
+### 2026-12-11 - 0.23.0: the checker runs at xhigh, and a fresh reader's cases test the library
+
+Why: two of December's funded experiments. In the first, a capable model with no library answered the cases from the ai-agents fresh-reader checks. It reached the papers' decision on 37 of 43, against 41 for the readers who had the library. The library won only where the answer hinged on a specific recent measurement, so most cases tested general reasoning. In the second, four checkers checked one trading topic with 20 known errors put back in. Opus at effort xhigh and at high each caught 12, with xhigh reaching 10 of 14 separate facts against high's 8. Opus at medium caught 8 and Sonnet at high 7. The owner chose xhigh.
+
+- **A case must turn on something only the source gives** (`ingest.md`, "Checking with a fresh reader"): a measured number or direction, a threshold, or a teacher's own rule or condition, the thing a capable model would get wrong from general knowledge. This commit (`99bb08b`) went out inside 0.22.1's history and is described here.
+- **The checker runs on Opus at effort xhigh** where the host offers it (`ingest.md`). The agent files still pin no model, so the lead sets it at dispatch.
+- **A gap line that names more than one teacher is searched in each teacher's sources** (`roles/fresh-reader.md`, Job 2, synced into `agents/kf-checker.md`), and the lines a search finds are read. In the calibration, the strongest checker missed a tolerance because it searched only the second teacher's lessons.
+- Tests: 97 pass; nothing in the engine changed.
+- Not tested: a full ingest with the new case rule or the xhigh checker. Both results come from one run per arm, as `ingest.md` says.
+- Documentation impact: none beyond the two guide files.
+
 ### 2026-12-11 - 0.22.1: the command opens Know Fu's tools wherever it is typed in a message
 
 Why: the gate that keeps Know Fu deliberate counted `/know-fu:know-fu` only at the start of a message. The owner wrote "read the research in the /know-fu:know-fu library and ..." from another project, the first tool call was refused, and the agent read the library's Markdown files directly instead. A raw read skips what every read path promises (no retired notes, disputes named), and the owner had to stop a session that had quietly gone round the plugin he invoked. His words: "If i invoke the knowfu plugin then i invoke it. Doesn't matter if at the start or the middle or the end."
