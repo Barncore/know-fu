@@ -75,6 +75,16 @@ The seven rules that follow:
 
 Newest first. Each entry is the owner's decision unless it says otherwise.
 
+### 11 December 2026: a recall keeps to its budget and carries its limits (0.24.0)
+
+The owner approved this part of a plan drawn from a retrieval audit of 10 December and his question of whether one long-running lead should do an ingest. In the audit, an agent used one-line principle summaries as whole principles and missed their limits. And `budget` limited notes only: up to seven principles printed in full outside it, about 1,200 tokens each in one domain.
+
+- **The budget counts the whole briefing.** Four things may pass it, and the closing line says so: the best note whole, each sub-question's best principle in full, the name of every principle in play, and a dispute with a loaded note.
+- **A principle is given with its limits or it is only named.** One that doesn't fit prints as a line ending "Limits not shown". Its statement is never printed without where it breaks and its merit.
+- **Each sub-question gets its best match first.** A six-question recall had returned seven principles from one topic.
+- **Other matches are grouped, not hidden.** A weak match from another domain is counted in a line that names the domain. This follows the owner's standing wish that agents stay aware of the whole library.
+- Still open, and to be tested before it is built: telling the reader when nothing answers the question. Scores are divided by the top hit's, so the best match always looks like a match.
+
 ### 11 December 2026: an invocation counts wherever it is typed (0.22.1)
 
 The owner, after a session read the library's files directly because the gate refused a command typed mid-sentence: "If i invoke the knowfu plugin then i invoke it. Doesn't matter if at the start or the middle or the end."

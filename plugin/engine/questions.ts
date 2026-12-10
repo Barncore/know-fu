@@ -305,10 +305,45 @@ function questionsIn(text: string): string[] {
   return block ? block.raw.split('\n').flatMap(l => /^\s*[-*]\s+(.+)$/.exec(l)?.[1].trim() ?? []) : [];
 }
 
+/** A question's own text: a link gives the words it shows, if any, and a citation gives none. */
+const ownText = (text: string) =>
+  text
+    .replace(/\[\[[^\]|\n]*(?:\|([^\]\n]*))?\]\]/g, (_, shown) => ` ${shown ?? ''} `)
+    .replace(new RegExp(CITE.source, 'g'), ' ')
+    .trim();
+const wordsIn = (text: string) =>
+  text
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
+/** What a question opens with, as words: its bold title when it has one, else its first sentence. */
+function openingOf(text: string): string[] {
+  const plain = ownText(text);
+  return wordsIn(/^\*\*(.+?)\*\*/.exec(plain)?.[1] ?? /^.*?[.?!](?=\s|$)/.exec(plain)?.[0] ?? plain);
+}
+
+/**
+ * How surely `now` is `was` asked again, and 0 when nothing says it is. Either one keeps at least four fifths of
+ * the other's words (a question given a link or a settle clause keeps all of them), or both open with the same
+ * three words or more. A shorter opening, such as a one-word title two questions share, proves nothing.
+ */
+function askedAgain(was: string, now: string): number {
+  const a = new Set(wordsIn(ownText(was)));
+  const b = new Set(wordsIn(ownText(now)));
+  const fewer = Math.min(a.size, b.size);
+  const kept = fewer >= 4 ? [...a].filter(w => b.has(w)).length / fewer : 0;
+  const opening = openingOf(was);
+  const sameOpening = opening.length >= 3 && opening.join(' ') === openingOf(now).join(' ');
+  return sameOpening || kept >= 0.8 ? kept + (sameOpening ? 1 : 0) : 0;
+}
+
 /**
  * What a commit does to the open questions on the topic pages it takes: how many it adds, rewords and removes, and
  * each removed one by its opening words, so a closed question is on record in the history. A rewording is told
- * from a removal by the links it keeps: a narrowed question still names what it bears on.
+ * from a removal by what it keeps: its words or its opening (a question given a link or a settle clause still says
+ * what it said), or failing that a link (a narrowed question still names what it bears on). Links alone listed 23
+ * questions as removed in one December commit that had only given each the link it lacked.
  */
 export function questionChanges(lib: Library, only?: string[]): string {
   const pages = changedFiles(lib.root).filter(f => /^knowledge\/[^/]+\/[^/]+\/TOPIC\.md$/.test(f) && (!only?.length || under(f, only)));
@@ -324,7 +359,20 @@ export function questionChanges(lib: Library, only?: string[]): string {
     const gone = was.filter(q => !now.includes(q));
     const fresh = now.filter(q => !was.includes(q));
     const unmatched = [...fresh];
-    for (const q of gone) {
+    // Words first, the surest pair first: two questions on one principle share a link, two under one title share an
+    // opening, and only one of each pair is this question asked again.
+    const pairs = gone
+      .flatMap(q => unmatched.map(n => ({ q, n, sure: askedAgain(q, n) })))
+      .filter(p => p.sure > 0)
+      .sort((x, y) => y.sure - x.sure);
+    const matched = new Set<string>();
+    for (const p of pairs) {
+      if (matched.has(p.q) || !unmatched.includes(p.n)) continue;
+      matched.add(p.q);
+      unmatched.splice(unmatched.indexOf(p.n), 1);
+      reworded++;
+    }
+    for (const q of gone.filter(q => !matched.has(q))) {
       const kept = links(q);
       const match = unmatched.findIndex(n => [...links(n)].some(l => kept.has(l)));
       if (match >= 0) {

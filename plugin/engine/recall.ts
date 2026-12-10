@@ -183,33 +183,47 @@ export function brief(lib: Library, topicRef?: string): string {
 export type RecallOptions = {
   query: string | string[];
   topic?: string;
-  /** Approximate token budget for the whole briefing. */
+  /** Approximate token budget for the whole briefing: principles, notes, lists and source passages together. */
   budget?: number;
   /** "notes" loads the best notes whole; "gists" returns one line each, to choose from. */
   load?: 'notes' | 'gists';
-  /** Note names the caller already holds; they are listed, not loaded again. */
+  /** Note names and principle refs the caller already holds; they are named, not printed again. */
   seen?: string[];
   ideas?: boolean;
 };
 
-type Ranked = { hit: Hit; score: number };
+/** `per` holds, for each sub-question in order, how the hit scored against that one alone. */
+type Ranked = { hit: Hit; score: number; per: { normal: number; coverage: number }[] };
+
+/** A hit shares too few of a question's key terms to count as about it below this. The same bar decides "nothing answers this". */
+const ABOUT = 0.3;
+
+/** How well a hit answers one sub-question by its words, or nothing when it isn't about that question. */
+const answers = (r: Ranked | undefined, q: number) => (r && r.per[q].coverage >= ABOUT ? r.per[q].normal : 0);
 
 function rank(lib: Library, queries: string[], topic: string | undefined, ideas: boolean, semantic?: Semantic | null): { notes: Ranked[]; principles: Ranked[]; ideaHits: Ranked[] } {
   const merged = new Map<string, Ranked>();
-  for (const query of queries) {
+  const blank = () => queries.map(() => ({ normal: 0, coverage: 0 }));
+  queries.forEach((query, q) => {
     const hits = search(lib, query, { tiers: ['principle', 'note', ...(ideas ? (['idea'] as const) : [])], limit: 30, topic });
     const top = hits[0]?.score || 1;
     for (const hit of hits) {
       const normal = hit.score / top;
       const key = `${hit.tier}:${hit.ref}`;
+      const mine = { normal, coverage: hit.coverage };
       const had = merged.get(key);
       // A match for several sub-questions rises, but each sub-question's best match keeps a full score.
       if (had) {
         had.score = Math.max(had.score, normal) + 0.25 * Math.min(had.score, normal);
         had.hit.coverage = Math.max(had.hit.coverage, hit.coverage);
-      } else merged.set(key, { hit, score: normal });
+        had.per[q] = mine;
+      } else {
+        const per = blank();
+        per[q] = mine;
+        merged.set(key, { hit, score: normal, per });
+      }
     }
-  }
+  });
   // The semantic channel, when there is one. Each match is scored by how far it stands above the library's
   // average closeness to the question, so a channel that finds everything mildly similar adds nothing.
   // A close match in meaning joins the ranking even when it shares none of the question's words.
@@ -228,7 +242,7 @@ function rank(lib: Library, queries: string[], topic: string | undefined, ideas:
         if ((!note && !principle) || (topic && home !== topic)) continue;
         const title = note ? asText(note.fm.title) : principle!.principle.title;
         const summary = note ? asText(note.fm.summary) : principle!.principle.summary || principle!.principle.statement;
-        merged.set(key, { hit: { tier: found.tier, ref, topic: home, title, summary, score: 0, snippet: '', coverage: 0 }, score: 0.8 * lift });
+        merged.set(key, { hit: { tier: found.tier, ref, topic: home, title, summary, score: 0, snippet: '', coverage: 0 }, score: 0.8 * lift, per: blank() });
       }
     }
   }
@@ -294,13 +308,17 @@ export function recall(lib: Library, options: RecallOptions, semantic?: Semantic
   const queries = (Array.isArray(options.query) ? options.query : [options.query]).map(q => String(q ?? '').trim()).filter(Boolean);
   if (!queries.length) fail('INVALID', 'Give kf_recall a query: the question in plain words, or a list of sub-questions.');
   const topic = options.topic ? requireTopic(lib, options.topic).path : undefined;
-  // The first note always loads whole; the budget decides what comes beside it. Notes run about 1.44 tokens a word,
-  // so a 3,500-word method costs about 4,900 tokens, and at 10,000 a typical note (about 1,050) still fits beside it.
-  const budget = Math.max(400, options.budget ?? 10000);
+  // The budget counts everything printed. Four things pass it, and the last line says so when they do: the first
+  // note loads whole, each sub-question's best principle prints in full, every principle in play is named, and a
+  // dispute with a loaded note is named.
+  // Notes run about 1.44 tokens a word, so a 3,500-word method costs about 4,900 tokens, and at 10,000 a typical
+  // note (about 1,050) still fits beside it.
+  const asked = Number(options.budget ?? 10000);
+  const budget = Math.max(400, Number.isFinite(asked) ? asked : 10000);
   const seen = new Set(options.seen ?? []);
   const { notes, principles, ideaHits } = rank(lib, queries, topic, !!options.ideas, semantic);
   const out: string[] = [`# Recall: ${queries.join(' / ')}`, ''];
-  let spent = 0;
+  let spent = tokens(out[0]) + 2;
   const say = (text: string) => {
     out.push(text);
     spent += tokens(text) + 1;
@@ -330,7 +348,7 @@ export function recall(lib: Library, options: RecallOptions, semantic?: Semantic
         const note = lead.tier === 'note' ? noteBySlug(lib, ref) : undefined;
         const principle = lead.tier === 'principle' ? findPrinciple(lib, ref) : null;
         if (note) say(`- \`${note.slug}\` (${asText(note.fm.kind)}, ${note.topic}): ${asText(note.fm.summary)}`);
-        else if (principle) say(`- principle \`${ref}\`: ${principle.principle.statement}`);
+        else if (principle) say(`- principle \`${ref}\`: **${principle.principle.title}**. Limits not shown.`);
       }
     } else if (notes.length) {
       say('\n## Nearest notes (probably not about this)\n');
@@ -348,37 +366,107 @@ export function recall(lib: Library, options: RecallOptions, semantic?: Semantic
 
   if (byMeaning) say("No note uses this question's key terms. What follows was matched by meaning, so check that it is about what you asked.\n");
 
-  // Which notes to load: the best ones, while they stay close to the top score and fit the budget.
+  const gists = options.load === 'gists';
   const top = notes[0]?.score ?? 0;
-  const loaded: Note[] = [];
-  const listed: Ranked[] = [];
-  const noteBudget = budget * 0.72;
-  let noteTokens = 0;
-  for (const r of notes) {
+  // Room kept for the lists under the notes, and for the closing line with the line that counts what wasn't listed.
+  const listRoom = Math.min(budget * 0.1, 800);
+  const CLOSING = 130;
+  const room = budget - listRoom - CLOSING - spent;
+  // A note is listed while its score stays within this share of the top one.
+  const LIST_FLOOR = 0.3;
+
+  // Each sub-question's best note comes before any question's second. Ranked by the merged score alone, the notes
+  // for one sub-question could fill the budget before another's best was reached.
+  const bestFor = (among: Ranked[], q: number) => among.reduce<Ranked | undefined>((b, r) => (answers(r, q) > answers(b, q) ? r : b), undefined);
+  const noteFronts = queries.length > 1 ? [...new Set(queries.map((_, q) => bestFor(notes, q)).filter((r): r is Ranked => !!r))] : [];
+  const candidates = [...noteFronts, ...notes.filter(r => !noteFronts.includes(r))].flatMap(r => {
     const note = noteBySlug(lib, r.hit.ref);
-    if (!note) continue;
-    const size = tokens(note.body) + 40;
-    const wanted = options.load !== 'gists' && !seen.has(note.slug) && r.score >= top * 0.55 && (loaded.length === 0 || noteTokens + size <= noteBudget);
-    if (wanted) {
-      loaded.push(note);
-      noteTokens += size;
-    } else listed.push(r);
+    return note ? [{ r, note, size: tokens(noteBlock(lib, note)) + 2 }] : [];
+  });
+  // Which notes to load: the best ones, while they stay close to the top score and fit the budget.
+  const wanted = (c: (typeof candidates)[number]) => !gists && !seen.has(c.note.slug) && (noteFronts.includes(c.r) || c.r.score >= top * 0.55);
+  const loaded: Note[] = [];
+  let noteTokens = 0;
+
+  // Principles in play: those governing what was loaded, then any the question matched directly. Each sub-question's
+  // best comes first and prints in full. The rest print in full while they fit, then in a line that says its limits
+  // aren't shown: the statement without them is what a reader mistakes for the whole principle.
+  const directly = new Map(principles.map(r => [r.hit.ref, r]));
+  const rankedNote = new Map(notes.map(r => [r.hit.ref, r]));
+  type Shown = { ref: string; text: string; full: boolean; held: boolean };
+  const LIMITS_NOTE = 'Those marked "Limits not shown" are named only. Before leaning on one, open it with kf_read and the ref in its brackets, for its statement, where it breaks and its merit.';
+  const plan = (held: Note[], heldTokens: number): { shown: Shown[]; cost: number; full: number } => {
+    const inPlay = new Map<string, { topic: Topic; principle: Principle }>();
+    const under = new Map<string, Note[]>();
+    for (const note of held)
+      for (const p of notePrinciples(note)) {
+        const found = findPrinciple(lib, p.includes('#') ? p : `${note.topic}#${p}`);
+        if (!found) continue;
+        const ref = `${found.topic.path}#${found.principle.id}`;
+        inPlay.set(ref, found);
+        under.set(ref, [...(under.get(ref) ?? []), note]);
+      }
+    const add = (r: Ranked | undefined) => {
+      const found = r && findPrinciple(lib, r.hit.ref);
+      if (r && found) inPlay.set(r.hit.ref, found);
+    };
+    for (const r of principles.slice(0, 4)) if (r.score >= 0.5) add(r);
+    queries.forEach((_, q) => {
+      const r = bestFor(principles, q);
+      if (answers(r, q) >= 0.5) add(r);
+    });
+    // A principle answers a sub-question by its own words, or through a loaded note it governs.
+    const bears = (ref: string, q: number) => Math.max(answers(directly.get(ref), q), ...(under.get(ref) ?? []).map(n => answers(rankedNote.get(n.slug), q)));
+    const fronts: string[] = [];
+    queries.forEach((_, q) => {
+      let pick = '';
+      for (const ref of inPlay.keys()) if (bears(ref, q) > (pick ? bears(pick, q) : 0)) pick = ref;
+      if (pick && !fronts.includes(pick)) fronts.push(pick);
+    });
+    // Matched by meaning alone, nothing shares the question's words: the first in play still gets its limits.
+    if (!fronts.length && inPlay.size) fronts.push(inPlay.keys().next().value!);
+    const lines = [...fronts, ...[...inPlay.keys()].filter(ref => !fronts.includes(ref))].map(ref => {
+      const { topic: t, principle: p } = inPlay.get(ref)!;
+      const name = `- **${p.title}** (\`${t.path}#${p.id}\`; ${p.support}, ${backing(lib, p)})`;
+      const has = seen.has(ref);
+      return {
+        ref,
+        has,
+        whole: `${name}: ${p.statement}${p.breaks ? ` *Breaks when:* ${p.breaks}` : ''}${p.merit ? ` *Merit:* ${p.merit}` : ''}`,
+        short: has ? `${name} [you have this].` : `${name}. Limits not shown.`,
+      };
+    });
+    const mayBeFull = (l: (typeof lines)[number]) => !gists && !l.has;
+    const full = new Set(lines.filter(l => mayBeFull(l) && fronts.includes(l.ref)).map(l => l.ref));
+    // What the list costs as it stands, with the line that explains the short form when any line is short.
+    const costNow = () => lines.reduce((sum, l) => sum + tokens(full.has(l.ref) ? l.whole : l.short) + 1, 0) + (lines.some(l => !full.has(l.ref) && !l.has) ? tokens(LIMITS_NOTE) + 2 : 0);
+    for (const l of lines) {
+      if (full.has(l.ref) || !mayBeFull(l)) continue;
+      full.add(l.ref);
+      if (heldTokens + costNow() > room) full.delete(l.ref);
+    }
+    const shown: Shown[] = lines.map(l => ({ ref: l.ref, text: full.has(l.ref) ? l.whole : l.short, full: full.has(l.ref), held: l.has }));
+    return { shown, cost: costNow(), full: full.size };
+  };
+  // The first wanted note loads whatever its size. After it, a note loads only if it and the principles then in play
+  // fit the room. A sub-question's best note needs no more than that. Any other note must also keep notes under six
+  // tenths of the budget, or cost no principle its limits: past that share, a further note for a question is worth
+  // less than the limits of a principle already in play.
+  let principlesShown = plan(loaded, noteTokens);
+  for (const c of candidates) {
+    if (!wanted(c)) continue;
+    const next = plan([...loaded, c.note], noteTokens + c.size);
+    const fits = noteTokens + c.size + next.cost <= room && (noteFronts.includes(c.r) || noteTokens + c.size <= budget * 0.6 || next.full >= principlesShown.full);
+    if (loaded.length && !fits) continue;
+    loaded.push(c.note);
+    noteTokens += c.size;
+    principlesShown = next;
   }
 
-  // Principles in play: those governing what was loaded, then any the question matched directly.
-  const inPlay = new Map<string, { topic: Topic; principle: Principle }>();
-  for (const note of loaded)
-    for (const p of notePrinciples(note)) {
-      const found = findPrinciple(lib, p.includes('#') ? p : `${note.topic}#${p}`);
-      if (found) inPlay.set(`${found.topic.path}#${found.principle.id}`, found);
-    }
-  for (const r of principles.slice(0, 4)) {
-    const found = findPrinciple(lib, r.hit.ref);
-    if (found && r.score >= 0.5) inPlay.set(r.hit.ref, found);
-  }
-  if (inPlay.size) {
+  if (principlesShown.shown.length) {
     say('## Principles in play\n');
-    for (const { topic: t, principle: p } of [...inPlay.values()].slice(0, 7)) say(`- **${p.title}** (\`${t.path}#${p.id}\`; ${p.support}, ${backing(lib, p)}): ${p.statement}${p.breaks ? ` *Breaks when:* ${p.breaks}` : ''}${p.merit ? ` *Merit:* ${p.merit}` : ''}`);
+    for (const s of principlesShown.shown) say(s.text);
+    if (principlesShown.shown.some(s => !s.full && !s.held)) say(`\n${LIMITS_NOTE}`);
     say('');
   }
 
@@ -394,29 +482,81 @@ export function recall(lib: Library, options: RecallOptions, semantic?: Semantic
     say('');
   }
 
-  const rest = listed.slice(0, options.load === 'gists' ? 14 : 8);
+  // Other matches, one line each. A note in the domain the answer came from is listed while it stays within reach
+  // of the top score; a note from another domain has to be as close as a loaded one. What is left out is counted
+  // by domain, so the reader knows another part of the library touches the question without paying for its gists.
+  const domainOf = (path: string) => path.split('/')[0];
+  const home = new Set([...loaded.map(n => domainOf(n.topic)), ...principlesShown.shown.map(s => domainOf(s.ref))]);
+  if (!home.size && candidates.length) home.add(domainOf(candidates[0].note.topic));
+  const rest: string[] = [];
+  const more = new Map<string, number>();
+  const weaker = new Map<string, number>();
+  let listTokens = 0;
+  const pageLines = pageHits.map(hit => `- ${hit.ref}: ${hit.snippet}`);
+  const PAGES_HEAD = '## In the sources\n\nWhere the original text speaks to this, for detail or to check a claim (kf_read with ref = the key, loc = the locator).\n';
+  const pageRoom = pageLines.length ? Math.min(listRoom / 2, tokens(PAGES_HEAD) + pageLines.reduce((sum, l) => sum + tokens(l) + 1, 0) + 3) : 0;
+  const ideaLines = ideaHits.slice(0, 5).map(r => {
+    const idea = lib.ideas.find(i => i.slug === r.hit.ref)!;
+    return `- \`${idea.slug}\` [${asText(idea.fm.status)}]: ${asText(idea.fm.summary)}`;
+  });
+  const IDEAS_HEAD = '## Ideas on file (candidates, never evidence)\n';
+  const ideaRoom = ideaLines.length ? Math.min(listRoom / 4, tokens(IDEAS_HEAD) + ideaLines.reduce((sum, l) => sum + tokens(l) + 1, 0) + 3) : 0;
+  const count = (tally: Map<string, number>, domain: string) => tally.set(domain, (tally.get(domain) ?? 0) + 1);
+  for (const c of candidates) {
+    if (loaded.includes(c.note)) continue;
+    const domain = domainOf(c.note.topic);
+    const near = noteFronts.includes(c.r) || c.r.score >= top * (home.has(domain) ? LIST_FLOOR : 0.55);
+    const line = `- \`${c.note.slug}\` (${asText(c.note.fm.kind)}, ${c.note.topic})${seen.has(c.note.slug) ? ' [you have this]' : ''}: ${asText(c.note.fm.summary)}`;
+    if (near && rest.length < (gists ? 14 : 8) && spent + listTokens + tokens(line) + 1 <= budget - CLOSING - pageRoom - ideaRoom) {
+      rest.push(line);
+      listTokens += tokens(line) + 1;
+    } else if (seen.has(c.note.slug)) continue;
+    else if (near) count(more, domain);
+    else if (!home.has(domain)) count(weaker, domain);
+  }
   if (rest.length) {
-    say(options.load === 'gists' ? '## Matching notes\n' : '## Also relevant, not loaded\n');
-    for (const r of rest) {
-      const note = noteBySlug(lib, r.hit.ref)!;
-      say(`- \`${note.slug}\` (${asText(note.fm.kind)}, ${note.topic})${seen.has(note.slug) ? ' [you have this]' : ''}: ${asText(note.fm.summary)}`);
-    }
+    say(gists ? '## Matching notes\n' : '## Also relevant, not loaded\n');
+    for (const line of rest) say(line);
     say('');
   }
-  if (ideaHits.length) {
-    say('## Ideas on file (candidates, never evidence)\n');
-    for (const r of ideaHits.slice(0, 5)) {
-      const idea = lib.ideas.find(i => i.slug === r.hit.ref)!;
-      say(`- \`${idea.slug}\` [${asText(idea.fm.status)}]: ${asText(idea.fm.summary)}`);
-    }
-    say('');
+  const unlisted = [...[...more].map(([d, n]) => `${n} more in ${d}`), ...[...weaker].map(([d, n]) => `${n} weaker ${n === 1 ? 'match' : 'matches'} in ${d}`)];
+  if (unlisted.length) say(`Not listed: ${unlisted.join(', ')}. A topic or a narrower question shows them.\n`);
+
+  if (ideaLines.length) {
+    const fits = (line: string) => spent + tokens(line) + 1 <= budget - CLOSING - pageRoom;
+    if (spent + tokens(IDEAS_HEAD) + tokens(ideaLines[0]) + 2 <= budget - CLOSING - pageRoom) {
+      say(IDEAS_HEAD);
+      let said = 0;
+      for (const line of ideaLines)
+        if (fits(line)) {
+          say(line);
+          said++;
+        }
+      if (said < ideaLines.length) say(`(${ideaLines.length - said} more ${ideaLines.length - said === 1 ? 'idea on file matches' : 'ideas on file match'}; this budget had no room for them.)`);
+      say('');
+    } else say(`${ideaLines.length} ${ideaLines.length === 1 ? 'idea on file matches' : 'ideas on file match'}, not listed: this budget had no room.\n`);
   } else if (options.ideas) say('No ideas on file match this.\n');
-  if (pageHits.length && spent < budget) {
-    say('## In the sources\n\nWhere the original text speaks to this, for detail or to check a claim (kf_read with ref = the key, loc = the locator).\n');
-    for (const hit of pageHits) if (spent < budget * 1.1) say(`- ${hit.ref}: ${hit.snippet}`);
-    say('');
+  if (pageHits.length) {
+    const head = PAGES_HEAD;
+    const lines = pageLines;
+    const fits = (line: string) => spent + tokens(line) + 1 <= budget - CLOSING;
+    if (spent + tokens(head) + tokens(lines[0]) + 2 <= budget - CLOSING) {
+      say(head);
+      let said = 0;
+      for (const line of lines)
+        if (fits(line)) {
+          say(line);
+          said++;
+        }
+      if (said < lines.length) say(`(${lines.length - said} more source ${lines.length - said === 1 ? 'passage matches' : 'passages match'}; this budget had no room for them.)`);
+      say('');
+    } else say(`The source text speaks to this in ${lines.length} ${lines.length === 1 ? 'place' : 'places'}, not listed: this budget had no room. A larger budget, or load "gists", shows them.\n`);
   }
-  out.push('---', `Loaded ${loaded.length} ${loaded.length === 1 ? 'note' : 'notes'}, about ${spent} tokens. Open any listed note with kf_read ref "<name>".${semantic ? ' Ranked by words and by meaning.' : ''}`);
+  const n = (x: number) => x.toLocaleString('en-US');
+  // This line's own size, about.
+  const size = spent + 45;
+  const against = size > budget ? `, over the ${n(budget)} asked for: the best note loads whole, each question's best principle prints in full, every principle in play is named and a dispute is always named` : ` of the ${n(budget)} asked for`;
+  out.push('---', `Loaded ${loaded.length} ${loaded.length === 1 ? 'note' : 'notes'}. About ${n(size)} tokens${against}. Open any listed note with kf_read ref "<name>".${semantic ? ' Ranked by words and by meaning.' : ''}`);
   return out.join('\n');
 }
 

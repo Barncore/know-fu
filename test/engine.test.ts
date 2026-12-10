@@ -541,10 +541,12 @@ test('a note may run to 2,000 words, a method or a case to 4,000, and recall loa
     // A method gets twice the room, since a procedure with its decision points is one idea that runs long.
     const method = note('shino-carbon-trap-method', 'method', 3400);
     assert.equal(sized('shino-carbon-trap-method').length, 0, 'a 3,400-word method is within its limit');
-    // 8,000 tokens holds the long method alone; the default holds a typical note beside it.
+    // 6,000 tokens holds the long method alone; 8,000 and the default hold a typical note beside it. Until 0.24.0
+    // the budget counted notes only, at 72% of the figure, and 8,000 held the method alone.
     note('shino-carbon-trap-case', 'case', 700);
     const loaded = (text: string) => (text.match(/### Shino carbon trap/g) ?? []).length;
-    assert.equal(loaded((await runTool('kf_recall', { query: 'shino carbon trap', budget: 8000 })).text), 1);
+    assert.equal(loaded((await runTool('kf_recall', { query: 'shino carbon trap', budget: 6000 })).text), 1);
+    assert.equal(loaded((await runTool('kf_recall', { query: 'shino carbon trap', budget: 8000 })).text), 2);
     assert.equal(loaded((await runTool('kf_recall', { query: 'shino carbon trap' })).text), 2);
     grow(method, 800);
     assert.match(sized('shino-carbon-trap-method')[0]?.message ?? '', /Past 4,000 even a method usually holds more than one/);

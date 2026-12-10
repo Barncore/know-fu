@@ -236,9 +236,9 @@ export const TOOLS: Tool[] = [
       properties: {
         query: { description: 'The question in plain words, or a list of sub-questions.', anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] },
         topic: str('Limit to one topic path.'),
-        budget: { type: 'number', description: 'Approximate tokens to return. Default 10000; lower it for a quick lookup, raise it for broad synthesis.' },
+        budget: { type: 'number', description: 'Approximate total tokens. Default 10000; lower it for a quick lookup, raise it for broad synthesis.' },
         load: { type: 'string', enum: ['notes', 'gists'], description: '"gists" returns one line per matching note, to choose from before loading any.' },
-        seen: { type: 'array', items: { type: 'string' }, description: 'Note names already in context, so they are not loaded again.' },
+        seen: { type: 'array', items: { type: 'string' }, description: 'Notes and principles already in context, not loaded again.' },
         ideas: { type: 'boolean', description: 'Also list matching ideas on file. Use when inventing.' },
       },
     },

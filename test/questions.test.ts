@@ -81,6 +81,53 @@ test('open questions are weighed against what changed, asked about by the check,
   }
 });
 
+test('a question given a link or a settle clause counts as reworded, not as removed and added', async () => {
+  const fx = await builtLibrary();
+  const restore = testIdentity();
+  try {
+    const topicFile = path.join(fx.root, 'knowledge/ceramics/wood-firing/TOPIC.md');
+    const bare = '- Does a short hold of ten minutes keep the ash runs?';
+    const titled = '- **Salt and ash.** Does salt in the firebox change the ash runs?';
+    fs.writeFileSync(topicFile, TOPIC.replace(bare, `${bare}\n${titled}\n- Does a damp stack slow the climb?`));
+    assert.match((await runTool('kf_check', { commit: 'the fixture' })).text, /committed [0-9a-f]{7}\./);
+    // The first gains the link it lacked, the second keeps its bold title and is asked again, the third is closed.
+    fs.writeFileSync(
+      topicFile,
+      fs
+        .readFileSync(topicFile, 'utf8')
+        .replace(bare, `${bare} Bears on [[#heat-work-matures-ware]]. Hold times against surface results would settle it.`)
+        .replace(titled, '- **Salt and ash.** Does salting late in the firing change the ash runs? Bears on [[#atmosphere-decides-colour]].')
+        .replace('\n- Does a damp stack slow the climb?', ''),
+    );
+    const text = (await runTool('kf_check', { commit: 'integrate: questions weighed' })).text;
+    assert.match(text, /Open questions: 2 reworded, 1 removed\.\nRemoved:\n- ceramics\/wood-firing: Does a damp stack slow the climb\?/);
+    assert.doesNotMatch(text, /added/);
+
+    // Two questions under one short title: the one asked again is matched, and the other is the one listed as removed.
+    const page = (questions: string[]) => fs.writeFileSync(topicFile, TOPIC.replace('- Does a short hold of ten minutes keep the ash runs?', questions.map(q => `- ${q}`).join('\n')));
+    const commit = async (message: string) => (await runTool('kf_check', { commit: message })).text;
+    page(['**Hold.** Does it flatten ash on porcelain?', '**Hold.** Does it even a small kiln?']);
+    await commit('two under one title');
+    page(['**Hold.** Does it even a small kiln of under ten cubic feet?']);
+    assert.match(await commit('one closed'), /Open questions: 1 reworded, 1 removed\.\nRemoved:\n- ceramics\/wood-firing: \*\*Hold\.\*\* Does it flatten ash on porcelain\?/);
+
+    // An opening too short to tell two questions apart doesn't join them: one closed and an unrelated one added.
+    page(['Handbook vs. talk on the hold: which suits porcelain?', '**[[hold-at-cone-9]]** Does the forty minutes scale with kiln size?']);
+    await commit('two more');
+    page(['Handbook vs. talk on reduction: does either measure it?', '**[[body-reduction-window]]** Is cone 010 right for porcelain?']);
+    assert.match(await commit('both replaced'), /Open questions: 2 added, 2 removed\./);
+
+    // A link wrapped round a question's own words leaves it the same question.
+    page(['Does heat work explain the two cone spread?']);
+    await commit('plain');
+    page(['Does [[#heat-work-matures-ware|heat work]] explain the two cone spread?']);
+    assert.match(await commit('linked'), /Open questions: 1 reworded\./);
+  } finally {
+    restore();
+    fx.cleanup();
+  }
+});
+
 test('the command line lists questions and weighs them', async () => {
   const fx = await builtLibrary();
   try {
