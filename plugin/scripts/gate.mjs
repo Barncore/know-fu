@@ -11,8 +11,12 @@ import path from 'node:path';
 
 const mode = process.argv[2];
 const markers = path.join(os.tmpdir(), 'know-fu-gate');
-// The command as the user types it, and the forms Claude Code records when a skill is invoked.
-const typed = /^\s*\/know-fu(?::know-fu)?(?:\s|$)/;
+// The command as the user types it, anywhere in a message: "read the /know-fu:know-fu library and ..." is the user
+// asking for the library as much as a message that starts with the command. Until 0.22.1 only the start counted, and
+// an agent denied the tools read the library's files directly instead. A file path or a link that holds the name
+// (skills/know-fu/references, ~/.know-fu/config.json) is not the command, so the slash must not follow a name.
+// Then the forms Claude Code records when a skill is invoked.
+const typed = /(?:^|[^\w/\\.:-])\/know-fu(?::know-fu)?(?![\w/\\:-])/;
 const recorded = [/<command-name>\/know-fu(?::know-fu)?<\/command-name>/, /"skill":"know-fu(?::know-fu)?"/];
 
 const input = await new Promise(resolve => {
@@ -30,12 +34,12 @@ try {
     if (config.deliberate_use === false || fs.existsSync(marker) || pinned(config, event.cwd) || invokedInTranscript(event.transcript_path)) {
       open(marker);
     } else {
-      deny("Know Fu only runs when the user asks for it. The user hasn't invoked /know-fu:know-fu in this chat and no topic is pinned to this project, so its tools stay closed. If the user wants the library, ask them to start their request with /know-fu:know-fu.");
+      deny("Know Fu only runs when the user asks for it. The user hasn't invoked /know-fu:know-fu in this chat and no topic is pinned to this project, so its tools stay closed. Tell the user this in one line and ask them to type /know-fu:know-fu anywhere in a message. Don't read the library's files directly instead: the tools leave out retired notes and name the disputes a raw file read misses.");
     }
   }
 } catch (error) {
   // Fail closed for tool calls, with the reason, rather than letting a broken gate wave everything through.
-  if (mode === 'tool') deny(`Know Fu's gate couldn't check this call (${error.message}). Ask the user to start their request with /know-fu:know-fu.`);
+  if (mode === 'tool') deny(`Know Fu's gate couldn't check this call (${error.message}). Tell the user, and ask them to type /know-fu:know-fu anywhere in a message.`);
 }
 
 function open(marker) {

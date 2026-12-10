@@ -6,6 +6,17 @@ Entries before 0.6.0 describe the earlier engine, and the files and tools they n
 
 ## Unreleased
 
+### 2026-12-11 - 0.22.1: the command opens Know Fu's tools wherever it is typed in a message
+
+Why: the gate that keeps Know Fu deliberate counted `/know-fu:know-fu` only at the start of a message. The owner wrote "read the research in the /know-fu:know-fu library and ..." from another project, the first tool call was refused, and the agent read the library's Markdown files directly instead. A raw read skips what every read path promises (no retired notes, disputes named), and the owner had to stop a session that had quietly gone round the plugin he invoked. His words: "If i invoke the knowfu plugin then i invoke it. Doesn't matter if at the start or the middle or the end."
+
+- **The command counts anywhere in a message** (`plugin/scripts/gate.mjs`), in either spelling, `/know-fu` or `/know-fu:know-fu`. A file path or a link that holds the name (`skills/know-fu/references`, `~/.know-fu/config.json`) is not the command: the slash must not follow a letter, digit, dot, colon, hyphen or another slash, and the name must not run on into a longer one.
+- **The refusal says what to do.** It asks the agent to tell the user in one line, to ask for the command anywhere in a message, and not to read the library's files directly, with the reason. The old text said only to start the request with the command.
+- What it no longer does: a message that only mentions the command ("tell me about /know-fu:know-fu") used to leave the tools closed and now opens them for that chat, and so does a pasted text that holds it. The 0.3.0 gate was built so a model can't reach for the library unasked (north star, 13 October 2026). That still holds: nothing but the user's own message, a pinned project or `deliberate_use: false` opens it, and what opens is reading; writing stays in the home session.
+- Tests: 97 pass. The gate test now covers a message with the command in the middle, at the end and on a last line, three messages that hold the name without the command, and the refusal's wording. Run against the 0.22.0 gate it fails.
+- Not tested: a live Claude Code session; the hook was fed the events, as in every release since 0.3.0. The transcript fallback is unchanged and still matches only a recorded invocation, because the refusal's own text names the command and a looser match there would open the gate after its first refusal.
+- Documentation impact: `docs/NORTH_STAR.md`. `plugin/docs/setup.md` and `kf_status` already say "after /know-fu" without naming a position.
+
 ### 2026-12-10 - 0.22.0: the reader of a study writes its case note
 
 Why: the stage-of-origin study of December's research ingest sorted 246 findings from 11 fresh-reader checks by the stage where each error entered. 87 of the 108 facts the checkers found missing had never reached the reading notes, and a third of those were the rest of a table the notes quoted one cell of. In a sample re-sorted blind, 12 of 13 such facts sat on a page a writer had cited for something else: the writer opened the paper only where the notes pointed. The reader is the one agent that read the study whole, so it now writes the study's specifics once, where nothing has to survive a handoff.

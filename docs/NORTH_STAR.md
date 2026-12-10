@@ -75,6 +75,13 @@ The seven rules that follow:
 
 Newest first. Each entry is the owner's decision unless it says otherwise.
 
+### 11 December 2026: an invocation counts wherever it is typed (0.22.1)
+
+The owner, after a session read the library's files directly because the gate refused a command typed mid-sentence: "If i invoke the knowfu plugin then i invoke it. Doesn't matter if at the start or the middle or the end."
+
+- **`/know-fu` or `/know-fu:know-fu` anywhere in the user's message opens the tools for that chat.** Use stays deliberate (13 October 2026): only the user's message, a pinned project or the config opens them.
+- **A refusal tells the agent what to do,** and not to read the library's files directly instead.
+
 ### 10 December 2026: the reader of a study writes its case note (0.22.0)
 
 The owner, on the stage-of-origin results: "Yes, bulid it."

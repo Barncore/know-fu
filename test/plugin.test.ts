@@ -102,11 +102,25 @@ test('the gate keeps tools closed until the user invokes the skill, or the proje
     const session = `gate-test-${process.pid}-${Date.now()}`;
     const denied = gate('tool', { session_id: session, cwd: project }, env);
     assert.equal(JSON.parse(denied.stdout).hookSpecificOutput.permissionDecision, 'deny');
-    // An ordinary prompt doesn't open it; the typed command does.
-    gate('prompt', { session_id: session, prompt: 'tell me about /know-fu:know-fu' }, env);
-    assert.match(gate('tool', { session_id: session, cwd: project }, env).stdout, /deny/);
+    // An ordinary prompt doesn't open it, and neither does a path or a link that holds the name.
+    gate('prompt', { session_id: session, prompt: 'tell me about the library' }, env);
+    gate('prompt', { session_id: session, prompt: 'look in plugin/skills/know-fu/references, ~/.know-fu/config.json and github.com/someone/know-fu' }, env);
+    gate('prompt', { session_id: session, prompt: 'is /know-fu-old or /know-fu:setup a command?' }, env);
+    const closed = gate('tool', { session_id: session, cwd: project }, env).stdout;
+    assert.match(closed, /deny/);
+    // The reason says what to do, so a denied agent doesn't go round the tools to the files.
+    assert.match(closed, /anywhere in a message/);
+    assert.match(closed, /Don't read the library's files directly/);
+    // The typed command opens it at the start of a message...
     gate('prompt', { session_id: session, prompt: '/know-fu:know-fu what does the library say about holds?' }, env);
     assert.equal(gate('tool', { session_id: session, cwd: project }, env).stdout, '');
+    // ...and in the middle or at the end of one, in either spelling.
+    for (const [i, prompt] of ['Read the research in the /know-fu:know-fu library and reassess my kiln log', 'What does the library say about holds? Use /know-fu.', 'plan the firing\n\n/know-fu:know-fu'].entries()) {
+      const mid = `${session}-mid-${i}`;
+      assert.match(gate('tool', { session_id: mid, cwd: project }, env).stdout, /deny/);
+      gate('prompt', { session_id: mid, prompt }, env);
+      assert.equal(gate('tool', { session_id: mid, cwd: project }, env).stdout, '', prompt);
+    }
     // A pinned project is open from the first call, however the folder is spelled.
     process.env.KB_PROJECT = project;
     await runTool('kf_pin', { topic: 'wood-firing' });
